@@ -23,3 +23,10 @@ impl<T> Sorted<T> for Vec<T> {
         self
     }
 }
+
+pub fn order_by<F, T: Ord>(n: usize, mut f: F) -> Vec<usize>
+where
+    F: FnMut(usize) -> T,
+{
+    (0..n).collect::<Vec<_>>().sorted_by_key(|&i| f(i))
+}

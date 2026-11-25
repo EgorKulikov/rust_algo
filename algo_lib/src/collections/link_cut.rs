@@ -325,7 +325,7 @@ impl<P: Payload> LinkCutNode<P> {
 
     pub fn link(mut self, parent: Self) {
         self.access();
-        assert!(self.tree_parent.size == 0);
+        assert_eq!(self.tree_parent.size, 0);
         parent.access();
         self.attach_left(parent);
         self.lc_parent = parent;
