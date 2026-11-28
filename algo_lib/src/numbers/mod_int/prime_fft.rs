@@ -472,7 +472,7 @@ mod simd {
     }
 
     #[target_feature(enable = "avx2")]
-    pub unsafe fn dif_block(lo: &mut [u32], hi: &mut [u32], rot: u32, mont: Montgomery) {
+    pub(super) unsafe fn dif_block(lo: &mut [u32], hi: &mut [u32], rot: u32, mont: Montgomery) {
         let p = _mm256_set1_epi32(mont.p as i32);
         let p2 = _mm256_set1_epi32(mont.p2 as i32);
         let n_inv = _mm256_set1_epi32(mont.n_inv as i32);
@@ -491,7 +491,7 @@ mod simd {
     }
 
     #[target_feature(enable = "avx2")]
-    pub unsafe fn dit_block(lo: &mut [u32], hi: &mut [u32], irot: u32, mont: Montgomery) {
+    pub(super) unsafe fn dit_block(lo: &mut [u32], hi: &mut [u32], irot: u32, mont: Montgomery) {
         let p = _mm256_set1_epi32(mont.p as i32);
         let p2 = _mm256_set1_epi32(mont.p2 as i32);
         let n_inv = _mm256_set1_epi32(mont.n_inv as i32);
@@ -522,7 +522,7 @@ mod simd {
     /// The last three forward levels for every block of eight elements:
     /// block `s` uses `tw[s]`, then `tw[2s..2s+2]`, then `tw[4s..4s+4]`.
     #[target_feature(enable = "avx2")]
-    pub unsafe fn dif_leaf(a: &mut [u32], tw: &[u32], mont: Montgomery) {
+    pub(super) unsafe fn dif_leaf(a: &mut [u32], tw: &[u32], mont: Montgomery) {
         let p = _mm256_set1_epi32(mont.p as i32);
         let p2 = _mm256_set1_epi32(mont.p2 as i32);
         let n_inv = _mm256_set1_epi32(mont.n_inv as i32);
@@ -562,7 +562,7 @@ mod simd {
 
     /// The first three inverse levels (mirror of `dif_leaf`).
     #[target_feature(enable = "avx2")]
-    pub unsafe fn dit_leaf(a: &mut [u32], itw: &[u32], mont: Montgomery) {
+    pub(super) unsafe fn dit_leaf(a: &mut [u32], itw: &[u32], mont: Montgomery) {
         let p = _mm256_set1_epi32(mont.p as i32);
         let p2 = _mm256_set1_epi32(mont.p2 as i32);
         let n_inv = _mm256_set1_epi32(mont.n_inv as i32);
@@ -589,7 +589,7 @@ mod simd {
     }
 
     #[target_feature(enable = "avx2")]
-    pub unsafe fn pointwise(a: &mut [u32], b: &[u32], mont: Montgomery) {
+    pub(super) unsafe fn pointwise(a: &mut [u32], b: &[u32], mont: Montgomery) {
         let p = _mm256_set1_epi32(mont.p as i32);
         let n_inv = _mm256_set1_epi32(mont.n_inv as i32);
         for (x, y) in a.chunks_exact_mut(8).zip(b.chunks_exact(8)) {

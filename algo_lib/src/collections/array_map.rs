@@ -1,5 +1,6 @@
 use crate::collections::vec_ext::gen_vec::VecGen;
 use crate::numbers::num_traits::algebra::{AdditionMonoidWithSub, One};
+use std::convert::TryFrom;
 use std::fmt::Debug;
 use std::ops::{Deref, Index, IndexMut, RangeBounds};
 

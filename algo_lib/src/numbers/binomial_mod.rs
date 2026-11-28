@@ -16,7 +16,7 @@ struct PrimePower {
 impl PrimePower {
     fn new(p: u64, e: u32) -> Self {
         let q = p.pow(e);
-        assert!(q <= 1 << 26, "prime power {q} is too large for a table");
+        assert!(q <= 1 << 26, "prime power {} is too large for a table", q);
         let mut fact = vec![1u32; q as usize];
         for i in 1..q as usize {
             fact[i] = if i as u64 % p == 0 {

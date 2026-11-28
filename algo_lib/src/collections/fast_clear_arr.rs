@@ -62,8 +62,8 @@ impl<T: Clone> IndexMut<usize> for FastClearArr<T> {
         if index >= self.arr.len() {
             // Only ever grow: `resize_with` to a smaller length would drop
             // live elements above `index`.
-            self.arr
-                .resize_with(index + 1, || (self.default.clone(), self.epoch));
+            let (default, epoch) = (&self.default, self.epoch);
+            self.arr.resize_with(index + 1, || (default.clone(), epoch));
         } else if self.arr[index].1 != self.epoch {
             // A slot from before the last `clear` still holds its old value.
             self.arr[index] = (self.default.clone(), self.epoch);

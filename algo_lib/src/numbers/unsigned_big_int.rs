@@ -7,6 +7,7 @@ use crate::numbers::num_traits::primitive::Primitive;
 use crate::numbers::num_traits::sign::IsSigned;
 use crate::string::str::StrReader;
 use std::cmp::Ordering;
+use std::convert::{TryFrom, TryInto};
 use std::fmt::{Debug, Display, Formatter};
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Rem, RemAssign, Sub, SubAssign};
 

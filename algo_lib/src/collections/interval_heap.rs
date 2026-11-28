@@ -139,7 +139,7 @@ impl<T: Ord> IntervalHeap<T> {
             };
             let (l, r) = (upper(2 * i + 1), upper(2 * i + 3));
             let mut child = i;
-            for c in [l, r].into_iter().flatten() {
+            for c in l.into_iter().chain(r) {
                 if self.data[c] > self.data[child] {
                     child = c;
                 }

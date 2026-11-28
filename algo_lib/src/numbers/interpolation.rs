@@ -1,9 +1,9 @@
+use crate::misc::once_lock::OnceLock;
 use crate::numbers::mod_int::mod_utils::inverse_factorials;
 use crate::numbers::mod_int::BaseModInt;
 use crate::numbers::num_traits::algebra::IntegerSemiRing;
 use crate::numbers::polynomial::{evaluate, PolynomialOps, ProductTree};
 use std::marker::PhantomData;
-use std::sync::OnceLock;
 
 enum Samples<Mod> {
     Consecutive { values: Vec<Mod>, weights: Vec<Mod> },

@@ -8,7 +8,7 @@ pub trait EdgeMap: Clone {
     fn get(&self, key: &Self::Key) -> Option<usize>;
     fn contains_key(&self, key: &Self::Key) -> bool;
     fn insert(&mut self, key: Self::Key, value: usize);
-    fn iter(&self) -> impl Iterator<Item = (Self::Key, usize)> + '_;
+    fn iter(&self) -> Box<dyn Iterator<Item = (Self::Key, usize)> + '_>;
 }
 
 macro_rules! edge_map_impl {
@@ -27,8 +27,8 @@ macro_rules! edge_map_impl {
             fn insert(&mut self, key: T, value: usize) {
                 $map::insert(self, key, value);
             }
-            fn iter(&self) -> impl Iterator<Item = (T, usize)> + '_ {
-                $map::iter(self).map(|(&k, &v)| (k, v))
+            fn iter(&self) -> Box<dyn Iterator<Item = (T, usize)> + '_> {
+                Box::new($map::iter(self).map(|(&k, &v)| (k, v)))
             }
         }
     };

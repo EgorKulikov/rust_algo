@@ -2,9 +2,9 @@
 //! logarithms for any modulus, best rational approximations, nim product.
 
 use crate::collections::fx_hash_map::FxHashMap;
+use crate::misc::once_lock::OnceLock;
 use crate::numbers::primes::factorize::Factorize;
 use crate::numbers::primes::prime::{binary_gcd, Montgomery64};
-use std::sync::OnceLock;
 
 /// Smallest primitive root modulo an odd prime `p` (or 1 for `p == 2`).
 pub fn primitive_root(p: u64) -> u64 {
