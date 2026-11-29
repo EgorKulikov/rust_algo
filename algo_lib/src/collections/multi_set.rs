@@ -63,6 +63,11 @@ impl<T: Eq + Hash> MultiHashSet<T> {
             false
         }
     }
+
+    pub fn clear(&mut self) {
+        self.map.clear();
+        self.size = 0;
+    }
 }
 
 impl<T> Deref for MultiHashSet<T> {

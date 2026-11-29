@@ -113,6 +113,12 @@ impl SimpleHash {
         self.hash
             .push(*self.hash.last().unwrap() + HashMod::new(c.to()) * power(self.len()));
     }
+
+    pub fn pop(&mut self) {
+        if self.hash.len() > 1 {
+            self.hash.pop();
+        }
+    }
 }
 
 impl StringHash for SimpleHash {
