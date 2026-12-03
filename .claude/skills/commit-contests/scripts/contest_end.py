@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Find a contest's end time on clist.by from an archive directory name.
+
+Usage: contest_end.py [--from-json FILE] [--list [HOST]] "<YYYY.MM.DD or YYYY.MM> - <contest name>"
+
+--list prints the clist candidates in the lookup window (optionally only those
+whose resource contains HOST) instead of matching; useful when a judge names
+its contests differently from the archive. Responses are cached for 15 minutes
+under ~/.cache/commit-contests, and 429 (10 requests per minute) is retried.
+
+Prints one JSON object:
+  {"status": "ended" | "running" | "unknown", "event", "resource", "start", "end",
+   "commit_at": "<end + 5 min, UTC ISO>", "seconds_until_commit": N, "reason": "..."}
+"status" is "unknown" when no clist entry matches well enough or the API is not
+reachable; the caller decides what to do then.
+
+Credentials (https://clist.by/api/v4/doc/, "API key available here"): environment
+variables CLIST_USERNAME / CLIST_API_KEY, or lines `clist_user=...` and
+`clist_key=...` in the repository's git-excluded creds.txt.
+"""
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+GRACE = dt.timedelta(minutes=5)
+API = "https://clist.by/api/v4/contest/"
+
+# archive name keyword -> clist resource hosts (used only to weight matches)
+RESOURCE_HINTS = {
+    "atcoder": ["atcoder.jp"],
+    "codeforces": ["codeforces.com"],
+    "codechef": ["codechef.com"],
+    "universal cup": ["ucup.ac", "contest.ucup.ac", "qoj.ac"],
+    "eolymp": ["eolymp.com", "basecamp.eolymp.com"],
+    "kattis": ["open.kattis.com"],
+    "advent of code": ["adventofcode.com"],
+    "yandex": ["contest.yandex.ru", "contest.yandex.com"],
+    "toph": ["toph.co"],
+    "luogu": ["luogu.com.cn"],
+    "yukicoder": ["yukicoder.me"],
+    "hackerrank": ["hackerrank.com"],
+    "dmoj": ["dmoj.ca"],
+    "leetcode": ["leetcode.com"],
+}
+NOISE = {"contest", "round", "the", "of", "and", "a", "an", "div", "rated", "till", "for", "beta", "stage", "cup"}
+
+
+def fail(reason, **extra):
+    out = {"status": "unknown", "reason": reason}
+    out.update(extra)
+    print(json.dumps(out))
+    sys.exit(0)
+
+
+def creds():
+    user, key = os.environ.get("CLIST_USERNAME"), os.environ.get("CLIST_API_KEY")
+    if user and key:
+        return user, key
+    d = os.getcwd()
+    while True:
+        p = os.path.join(d, "creds.txt")
+        if os.path.isfile(p):
+            vals = {}
+            for line in open(p, encoding="utf-8"):
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    vals[k.strip()] = v.strip()
+            if vals.get("clist_user") and vals.get("clist_key"):
+                return vals["clist_user"], vals["clist_key"]
+            break
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    return None, None
+
+
+def parse_name(dirname):
+    base = dirname.rstrip("/").split("/")[-1]
+    m = re.match(r"^(\d{4})\.(\d{2})(?:\.(\d{2}))?\s*-\s*(.+)$", base)
+    if not m:
+        fail(f"cannot parse archive directory name {base!r}")
+    year, month, day, name = int(m[1]), int(m[2]), m[3], m[4].strip()
+    if day:
+        start = dt.datetime(year, month, int(day), tzinfo=dt.timezone.utc)
+        window = (start - dt.timedelta(days=2), start + dt.timedelta(days=2))
+    else:
+        start = dt.datetime(year, month, 1, tzinfo=dt.timezone.utc)
+        nxt = dt.datetime(year + (month == 12), month % 12 + 1, 1, tzinfo=dt.timezone.utc)
+        window = (start - dt.timedelta(days=1), nxt + dt.timedelta(days=1))
+    return name, window
+
+
+def tokens(s):
+    return [t for t in re.findall(r"[a-z0-9]+", s.lower()) if t not in NOISE]
+
+
+def cache_path(window):
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    d = os.path.join(base, "commit-contests")
+    os.makedirs(d, exist_ok=True)
+    tag = hashlib.sha1(f"{window[0]}|{window[1]}".encode()).hexdigest()[:16]
+    return os.path.join(d, f"clist-{tag}.json")
+
+
+def get(url, user, key):
+    req = urllib.request.Request(url, headers={"Authorization": f"ApiKey {user}:{key}", "User-Agent": "commit-contests"})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or attempt == 3:
+                raise
+            time.sleep(20)
+
+
+def fetch(window, user, key):
+    cache = cache_path(window)
+    if os.path.isfile(cache) and time.time() - os.path.getmtime(cache) < 15 * 60:
+        return json.load(open(cache))
+    params = {
+        "start__gte": window[0].strftime("%Y-%m-%dT%H:%M:%S"),
+        "start__lte": window[1].strftime("%Y-%m-%dT%H:%M:%S"),
+        "limit": 500,
+        "format": "json",
+        "order_by": "start",
+    }
+    url = API + "?" + urllib.parse.urlencode(params)
+    out = []
+    for _ in range(4):  # follow pagination a few pages
+        data = get(url, user, key)
+        out.extend(data.get("objects", []))
+        nxt = (data.get("meta") or {}).get("next")
+        if not nxt:
+            break
+        url = urllib.parse.urljoin(API, nxt)
+    json.dump(out, open(cache, "w"))
+    return out
+
+
+def score(name_tokens, hints, contest):
+    ev = tokens(contest.get("event", ""))
+    res = (contest.get("resource") or contest.get("host") or "")
+    if isinstance(res, dict):
+        res = res.get("name") or res.get("host") or ""
+    if not ev:
+        return 0.0
+    common = set(name_tokens) & set(ev)
+    s = len(common) / max(len(set(name_tokens)), 1)
+    # every number in the archive name (round / contest id) must appear in the event
+    nums = [t for t in name_tokens if t.isdigit()]
+    if nums and not all(any(e.lstrip("0") == n.lstrip("0") for e in ev) for n in nums):
+        return 0.0
+    if hints:
+        s += 0.3 if any(h in str(res) for h in hints) else -0.2
+    return s
+
+
+def parse_time(s):
+    s = s.replace("Z", "+00:00")
+    t = dt.datetime.fromisoformat(s)
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=dt.timezone.utc)
+    return t.astimezone(dt.timezone.utc)
+
+
+def main():
+    args = sys.argv[1:]
+    from_json = None
+    listing = None
+    if args and args[0] == "--from-json":
+        from_json, args = args[1], args[2:]
+    if args and args[0] == "--list":
+        listing = args[1].lower() if len(args) > 2 else ""
+        args = args[2:] if len(args) > 2 else args[1:]
+    if len(args) != 1:
+        print(__doc__)
+        sys.exit(2)
+    name, window = parse_name(args[0])
+    name_tokens = tokens(name)
+    hints = [h for k, hs in RESOURCE_HINTS.items() if k in name.lower() for h in hs]
+    if from_json:
+        contests = json.load(open(from_json))
+        contests = contests.get("objects", contests) if isinstance(contests, dict) else contests
+    else:
+        user, key = creds()
+        if not user:
+            fail("no clist credentials (set CLIST_USERNAME/CLIST_API_KEY or clist_user=/clist_key= in creds.txt)")
+        try:
+            contests = fetch(window, user, key)
+        except Exception as e:  # network, auth, throttling
+            fail(f"clist request failed: {e}")
+    if listing is not None:
+        for c in contests:
+            res = c.get("resource")
+            if isinstance(res, dict):
+                res = res.get("name") or res.get("host")
+            if listing in str(res).lower():
+                print(f"{c.get('start')}  {c.get('end')}  {res}  {c.get('event')}")
+        return
+    best, best_score = None, 0.0
+    for c in contests:
+        sc = score(name_tokens, hints, c)
+        # on a tie prefer the latest end (month-long events are listed per day)
+        if sc > best_score or (sc == best_score and best is not None and sc > 0 and c.get("end", "") > best.get("end", "")):
+            best, best_score = c, sc
+    if best is None or best_score < 0.5:
+        fail("no matching contest on clist", candidates=len(contests), best=(best or {}).get("event"), score=round(best_score, 2))
+    end = parse_time(best["end"])
+    now = dt.datetime.now(dt.timezone.utc)
+    commit_at = end + GRACE
+    res = best.get("resource")
+    if isinstance(res, dict):
+        res = res.get("name") or res.get("host")
+    print(json.dumps({
+        "status": "running" if now < commit_at else "ended",
+        "event": best.get("event"),
+        "resource": res,
+        "start": parse_time(best["start"]).isoformat(),
+        "end": end.isoformat(),
+        "commit_at": commit_at.isoformat(),
+        "seconds_until_commit": max(0, int((commit_at - now).total_seconds())),
+        "score": round(best_score, 2),
+        "href": best.get("href"),
+    }))
+
+
+if __name__ == "__main__":
+    main()
