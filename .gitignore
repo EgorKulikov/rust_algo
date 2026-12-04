@@ -10,3 +10,4 @@ token.txt
 .token
 KEY_*.txt
 .venv/
+__pycache__/
