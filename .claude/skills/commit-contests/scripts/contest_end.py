@@ -206,16 +206,27 @@ def main():
             if listing in str(res).lower():
                 print(f"{c.get('start')}  {c.get('end')}  {res}  {c.get('event')}")
         return
+    now = dt.datetime.now(dt.timezone.utc)
     best, best_score = None, 0.0
     for c in contests:
         sc = score(name_tokens, hints, c)
-        # on a tie prefer the latest end (month-long events are listed per day)
-        if sc > best_score or (sc == best_score and best is not None and sc > 0 and c.get("end", "") > best.get("end", "")):
+        if sc <= 0:
+            continue
+        if sc > best_score:
             best, best_score = c, sc
+        elif sc == best_score and best is not None:
+            # Month-long events (Advent of Code) are listed per day, future
+            # days included: prefer the latest entry that has already started,
+            # so solved days are not held back by tomorrow's puzzle.
+            started = parse_time(c["start"]) <= now
+            best_started = parse_time(best["start"]) <= now
+            if (started and not best_started) or (
+                started == best_started and (c.get("start", "") > best.get("start", "")) == started
+            ):
+                best = c
     if best is None or best_score < 0.5:
         fail("no matching contest on clist", candidates=len(contests), best=(best or {}).get("event"), score=round(best_score, 2))
     end = parse_time(best["end"])
-    now = dt.datetime.now(dt.timezone.utc)
     commit_at = end + GRACE
     res = best.get("resource")
     if isinstance(res, dict):
