@@ -140,11 +140,16 @@ archive/2026/05/2026.05.18 - Educational Codeforces Round 190 (Rated for Div. 2)
   user — that's almost certainly an accident.
 - If the push fails (e.g., non-fast-forward), report the error and stop;
   don't attempt force-push.
-- Scheduled timers live in the WSL user session: `systemctl --user
-  list-timers 'commit-contest-*'` shows them, `systemctl --user stop
-  <unit>.timer` cancels one, `.git/commit-contests.log` records what ran.
-  They die if WSL shuts down before firing; re-running this skill after the
-  contest commits anything that was missed (the check then says `ended`).
+- On WSL the schedule is a Windows scheduled task (`wsl.exe -d Ubuntu --
+  /bin/sh .git/commit-contests/<unit>.sh`), which fires even if the WSL
+  instance is down and deletes itself after running; elsewhere a
+  `systemd --user` timer (those die with the WSL instance, which is why
+  Windows tasks are preferred). Inspect with `powershell.exe -NoProfile
+  -Command "Get-ScheduledTask -TaskName 'commit-contest-*' | Format-Table
+  TaskName,State"`, cancel with `Unregister-ScheduledTask -TaskName '<unit>'
+  -Confirm:$false`; `.git/commit-contests.log` records what ran. Whatever the
+  backend, re-running this skill after the contest commits anything that was
+  missed (the check then says `ended`), so a lost job costs nothing.
 - clist.by allows 10 API requests per minute. `contest_end.py` caches each
   lookup window for 15 minutes under `~/.cache/commit-contests` and retries
   on 429, so a batch of contests is fine; a month-long window can take 2-3
