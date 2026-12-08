@@ -68,7 +68,7 @@ archive/2026/05/2026.05.18 - Educational Codeforces Round 190 (Rated for Div. 2)
    tree and will need re-staging by the user afterwards — mention this
    if `git status` shows tracked-file modifications.
 
-3. **For each contest directory in order**, decide and act. Three cases:
+3. **For each contest directory in order**, decide and act. Four cases:
 
    **a. Judge pool** — when `<name>` is exactly `Kattis` or
    `Library Checker`, the contents are loose problem solutions that
@@ -86,7 +86,24 @@ archive/2026/05/2026.05.18 - Educational Codeforces Round 190 (Rated for Div. 2)
    git commit -m "(archive) <name>" --quiet
    ```
 
-   **b. Regular contest, check its end time first:**
+   **b. Manual Advent of Code day** — when `<name>` is exactly `Manual`
+   and the directory holds only `day<N>.rs` files, these are Advent of Code
+   solutions whose task was created by hand (group "Manual"). They belong in
+   that month's `archive/YYYY/MM/YYYY.MM - Advent Of Code/` directory, next
+   to the other days. Move the files there, remove the emptied `Manual`
+   directory, and then treat the Advent Of Code directory as a regular
+   contest (case c, check with `"YYYY.MM - Advent Of Code"`; the day's
+   puzzle counts as ended once it has unlocked at 05:00 UTC):
+   ```bash
+   mkdir -p "archive/YYYY/MM/YYYY.MM - Advent Of Code"
+   mv "archive/YYYY/MM/<date> - Manual/"day*.rs "archive/YYYY/MM/YYYY.MM - Advent Of Code/"
+   rmdir "archive/YYYY/MM/<date> - Manual"
+   ```
+   A `Manual` directory with anything other than `day<N>.rs` files is not
+   covered by this rule: ask the user what it is instead of committing a
+   contest called "Manual".
+
+   **c. Regular contest, check its end time first:**
    ```bash
    python3 .claude/skills/commit-contests/scripts/contest_end.py "<date> - <name>"
    ```
