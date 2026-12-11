@@ -11,3 +11,6 @@ token.txt
 KEY_*.txt
 .venv/
 __pycache__/
+
+# task.json copies the archiver stores next to solutions (hold puzzle inputs)
+archive/**/*.json

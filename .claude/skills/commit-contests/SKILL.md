@@ -87,7 +87,8 @@ archive/2026/05/2026.05.18 - Educational Codeforces Round 190 (Rated for Div. 2)
    ```
 
    **b. Manual Advent of Code day** — when `<name>` is exactly `Manual`
-   and the directory holds only `day<N>.rs` files, these are Advent of Code
+   and the directory holds only `day<N>.rs` files (plus, since 2026-12-11,
+   the matching `day<N>.json` task files), these are Advent of Code
    solutions whose task was created by hand (group "Manual"). They belong in
    that month's `archive/YYYY/MM/YYYY.MM - Advent Of Code/` directory, next
    to the other days. Move the files there, remove the emptied `Manual`
@@ -96,12 +97,14 @@ archive/2026/05/2026.05.18 - Educational Codeforces Round 190 (Rated for Div. 2)
    puzzle counts as ended once it has unlocked at 05:00 UTC):
    ```bash
    mkdir -p "archive/YYYY/MM/YYYY.MM - Advent Of Code"
-   mv "archive/YYYY/MM/<date> - Manual/"day*.rs "archive/YYYY/MM/YYYY.MM - Advent Of Code/"
+   mv "archive/YYYY/MM/<date> - Manual/"day*.rs "archive/YYYY/MM/<date> - Manual/"day*.json "archive/YYYY/MM/YYYY.MM - Advent Of Code/"
    rmdir "archive/YYYY/MM/<date> - Manual"
    ```
-   A `Manual` directory with anything other than `day<N>.rs` files is not
-   covered by this rule: ask the user what it is instead of committing a
-   contest called "Manual".
+   The json files hold the puzzle inputs, which Advent of Code asks not to
+   redistribute; `.gitignore` excludes `archive/**/*.json`, so moving them
+   keeps them locally without committing them. A `Manual` directory with
+   anything else in it is not covered by this rule: ask the user what it is
+   instead of committing a contest called "Manual".
 
    **c. Regular contest, check its end time first:**
    ```bash
