@@ -12,5 +12,5 @@ KEY_*.txt
 .venv/
 __pycache__/
 
-# task.json copies the archiver stores next to solutions (hold puzzle inputs)
-archive/**/*.json
+# Advent of Code task json files hold the puzzle inputs, which must not be redistributed
+archive/**/* - Advent Of Code/*.json

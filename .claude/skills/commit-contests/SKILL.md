@@ -101,10 +101,12 @@ archive/2026/05/2026.05.18 - Educational Codeforces Round 190 (Rated for Div. 2)
    rmdir "archive/YYYY/MM/<date> - Manual"
    ```
    The json files hold the puzzle inputs, which Advent of Code asks not to
-   redistribute; `.gitignore` excludes `archive/**/*.json`, so moving them
-   keeps them locally without committing them. A `Manual` directory with
-   anything else in it is not covered by this rule: ask the user what it is
-   instead of committing a contest called "Manual".
+   redistribute; `.gitignore` excludes `archive/**/* - Advent Of Code/*.json`,
+   so moving them keeps them locally without committing them. (Task json
+   files of every other contest are committed together with the solutions.)
+   A `Manual` directory with anything else in it is not covered by this
+   rule: ask the user what it is instead of committing a contest called
+   "Manual".
 
    **c. Regular contest, check its end time first:**
    ```bash
