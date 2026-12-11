@@ -1,0 +1,27 @@
+{
+  "name": "G. Shortest Statement Ever",
+  "group": "Codeforces - Codeforces Round 1140 (Div. 3)",
+  "url": "https://codeforces.com/contest/2295/problem/G",
+  "interactive": false,
+  "timeLimit": 2000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "11\n1\n2\n3\n6\n7\n8\n31\n32\n33\n360\n4999517\n",
+      "output": "2\n12\n42\n324\n500\n732\n44708\n48996\n54126\n72558804\n470463374\n"
+    }
+  ],
+  "testType": "multiNumber",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-11",
+  "release": true
+}

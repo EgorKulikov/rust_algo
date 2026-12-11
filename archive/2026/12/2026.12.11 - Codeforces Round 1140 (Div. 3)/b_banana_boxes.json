@@ -1,0 +1,26 @@
+{
+  "name": "B. Banana Boxes",
+  "group": "Codeforces - Codeforces Round 1140 (Div. 3)",
+  "url": "https://codeforces.com/contest/2295/problem/B",
+  "interactive": false,
+  "timeLimit": 2000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "3\n3\n3 1 2\n4\n4 3 2 1\n5\n1 2 3 4 5\n",
+      "output": "3\n3\n8\n"
+    }
+  ],
+  "testType": "multiNumber",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-11"
+}
