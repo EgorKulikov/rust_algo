@@ -1,0 +1,46 @@
+{
+  "name": "E - Organizing the Playlist",
+  "group": "AtCoder - AtCoder Weekday Contest 0221 Beta",
+  "url": "https://atcoder.jp/contests/awc0221/tasks/awc0221_e",
+  "interactive": false,
+  "timeLimit": 2000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "5 3\n10 13 20 16 17\n",
+      "output": "1\n"
+    },
+    {
+      "name": "2",
+      "input": "4 5\n100 96 101 106\n",
+      "output": "0\n"
+    },
+    {
+      "name": "3",
+      "input": "15 7\n50 60 55 54 70 65 66 80 75 74 73 90 85 86 87\n",
+      "output": "11\n"
+    },
+    {
+      "name": "4",
+      "input": "40 12\n120 130 142 155 149 160 172 171 169 181 190 202 198 210 222 235 230 218 206 194 183 171 159 147 135 123 111 99 88 76 64 52 40 28 16 29 41 53 65 77\n",
+      "output": "3\n"
+    },
+    {
+      "name": "5",
+      "input": "1 1000000000\n1000000000\n",
+      "output": "0\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-14"
+}

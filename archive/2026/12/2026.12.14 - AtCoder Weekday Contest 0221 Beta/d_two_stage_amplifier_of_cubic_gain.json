@@ -1,0 +1,46 @@
+{
+  "name": "D - Two-Stage Amplifier of Cubic Gain",
+  "group": "AtCoder - AtCoder Weekday Contest 0221 Beta",
+  "url": "https://atcoder.jp/contests/awc0221/tasks/awc0221_d",
+  "interactive": false,
+  "timeLimit": 2000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "3\n2 4 3\n",
+      "output": "8\n"
+    },
+    {
+      "name": "2",
+      "input": "4\n2 3 5 7\n",
+      "output": "0\n"
+    },
+    {
+      "name": "3",
+      "input": "7\n2 16 4 32 1 8 27\n",
+      "output": "736\n"
+    },
+    {
+      "name": "4",
+      "input": "12\n2 16 128 4 32 3 24 9 72 64 125 216\n",
+      "output": "32915\n"
+    },
+    {
+      "name": "5",
+      "input": "1\n1000000\n",
+      "output": "0\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-14"
+}
