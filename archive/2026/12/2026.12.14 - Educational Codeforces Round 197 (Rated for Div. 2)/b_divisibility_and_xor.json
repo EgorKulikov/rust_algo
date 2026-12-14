@@ -1,0 +1,26 @@
+{
+  "name": "B. Divisibility and XOR",
+  "group": "Codeforces - Educational Codeforces Round 197 (Rated for Div. 2)",
+  "url": "https://codeforces.com/contest/2293/problem/B",
+  "interactive": false,
+  "timeLimit": 2000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "5\n1 1\n2 1\n2 2\n2 4\n6 4\n",
+      "output": "YES\n1\n2\nYES\n2\n1 5\nYES\n2\n1 5\nNO\nYES\n5\n1 3 6 12 72\n"
+    }
+  ],
+  "testType": "multiNumber",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-14"
+}
