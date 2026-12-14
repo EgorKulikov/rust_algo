@@ -2,6 +2,7 @@ use crate::collections::dsu::DSU;
 use crate::graph::edges::bi_edge::BiEdge;
 use crate::graph::edges::edge::Edge;
 use crate::graph::edges::edge_trait::{BidirectionalEdgeTrait, EdgeTrait};
+use std::cell::UnsafeCell;
 use std::marker::PhantomData;
 
 pub mod all_distances;
@@ -49,6 +50,15 @@ pub mod two_sat;
 /// `edge_at(v, cursor)` is a position within `edges[v]`. `edge_count` tracks
 /// the logical edge count (not divided -- each `add_edge` increments by one
 /// regardless of `REVERSABLE`).
+///
+/// `Csr` keeps every edge entry of a vertex contiguous in one array (compressed
+/// sparse rows), which is the fastest layout to build and to traverse. Edges are
+/// appended to `pending` and sorted into place on the next read, so building is
+/// one pass and the first traversal pays one more. Cursors are global indices
+/// into `edges`; a vertex's entries come in insertion order. Adding edges after
+/// a read triggers a rebuild on the next read; if that happens a second time the
+/// graph switches to `TwoD` for good, so interleaving inserts and traversals is
+/// never worse than one rebuild plus one conversion.
 #[derive(Clone)]
 enum Storage<E: EdgeTrait> {
     Linked {
@@ -61,53 +71,219 @@ enum Storage<E: EdgeTrait> {
         edges: Vec<Vec<E>>,
         edge_count: usize,
     },
+    Csr(Csr<E>),
 }
 
 #[derive(Clone)]
+struct Csr<E: EdgeTrait> {
+    /// `n + 1` row boundaries of the built part.
+    offsets: Vec<u32>,
+    /// Built entries, grouped by vertex; cursor = index here.
+    edges: Vec<E>,
+    /// `(from, edge)` added since the last build; the reverse ids of these entries
+    /// are provisional: `edges.len() + index in pending`.
+    pending: Vec<(u32, E)>,
+    /// Logical edges (one per `add_edge`).
+    edge_count: usize,
+    /// How many times `build` ran with something pending after the first build.
+    rebuilds: u32,
+}
+
+impl<E: EdgeTrait> Csr<E> {
+    fn new(vertex_count: usize) -> Self {
+        Self {
+            offsets: vec![0; vertex_count + 1],
+            edges: Vec::new(),
+            pending: Vec::new(),
+            edge_count: 0,
+            rebuilds: 0,
+        }
+    }
+
+    fn vertex_count(&self) -> usize {
+        self.offsets.len() - 1
+    }
+
+    /// Sorts the pending entries into the rows. `O(n + m)`; every entry is moved once.
+    fn build(&mut self) {
+        let n = self.vertex_count();
+        let old_len = self.edges.len();
+        let total = old_len + self.pending.len();
+        let mut offsets = vec![0u32; n + 1];
+        for v in 0..n {
+            offsets[v + 1] = self.offsets[v + 1] - self.offsets[v];
+        }
+        for &(from, _) in &self.pending {
+            offsets[from as usize + 1] += 1;
+        }
+        for v in 0..n {
+            offsets[v + 1] += offsets[v];
+        }
+        // new position of every provisional id (built entries first, then pending)
+        let mut slot: Vec<u32> = offsets[..n].to_vec();
+        let mut new_index = vec![0u32; total];
+        for (v, next_slot) in slot.iter_mut().enumerate() {
+            for i in self.offsets[v]..self.offsets[v + 1] {
+                new_index[i as usize] = *next_slot;
+                *next_slot += 1;
+            }
+        }
+        for (j, &(from, _)) in self.pending.iter().enumerate() {
+            new_index[old_len + j] = slot[from as usize];
+            slot[from as usize] += 1;
+        }
+        let mut edges: Vec<E> = Vec::with_capacity(total);
+        let base = edges.as_mut_ptr();
+        let old = std::mem::take(&mut self.edges);
+        let pending = std::mem::take(&mut self.pending);
+        // SAFETY: `new_index` is a permutation of `0..total`, so every slot of the
+        // reserved buffer is written exactly once before the length is set; the
+        // sources are moved out of their vectors, never dropped twice.
+        unsafe {
+            for (i, e) in old.into_iter().enumerate() {
+                std::ptr::write(base.add(new_index[i] as usize), e);
+            }
+            for (j, (_, e)) in pending.into_iter().enumerate() {
+                std::ptr::write(base.add(new_index[old_len + j] as usize), e);
+            }
+            edges.set_len(total);
+        }
+        if E::TRACKS_REVERSE {
+            for e in edges.iter_mut() {
+                let rev = e.reverse_id();
+                e.set_reverse_id(new_index[rev] as usize);
+            }
+        }
+        if old_len > 0 {
+            self.rebuilds += 1;
+        }
+        self.offsets = offsets;
+        self.edges = edges;
+    }
+
+    fn into_two_d(mut self) -> Storage<E> {
+        self.build();
+        let n = self.vertex_count();
+        let mut rows: Vec<Vec<E>> = Vec::with_capacity(n);
+        let mut edges = self.edges.into_iter();
+        for v in 0..n {
+            let len = (self.offsets[v + 1] - self.offsets[v]) as usize;
+            let mut row = Vec::with_capacity(len);
+            for _ in 0..len {
+                row.push(edges.next().unwrap());
+            }
+            rows.push(row);
+        }
+        if E::TRACKS_REVERSE {
+            // global indices become positions within the row of the target vertex
+            for row in rows.iter_mut() {
+                for e in row.iter_mut() {
+                    let rev = e.reverse_id() as u32;
+                    let to = e.to();
+                    e.set_reverse_id((rev - self.offsets[to]) as usize);
+                }
+            }
+        }
+        Storage::TwoD {
+            edges: rows,
+            edge_count: self.edge_count,
+        }
+    }
+}
+
 pub struct Graph<E: EdgeTrait> {
-    storage: Storage<E>,
+    /// Behind a cell so that reads can finish a pending `Csr` build; a build
+    /// happens only when edges were added, which needs `&mut self`, so no
+    /// reference handed out earlier can be alive at that moment.
+    storage: UnsafeCell<Storage<E>>,
+}
+
+impl<E: EdgeTrait> Clone for Graph<E> {
+    fn clone(&self) -> Self {
+        Self {
+            storage: UnsafeCell::new(self.storage().clone()),
+        }
+    }
 }
 
 impl<E: EdgeTrait> Graph<E> {
-    /// Construct a sparse linked-list-backed graph with `vertex_count` vertices.
+    /// Construct a sparse linked-list-backed graph with `vertex_count` vertices:
+    /// cheap appends at any time, edges of a vertex iterate newest first.
     pub fn new_linked(vertex_count: usize) -> Self {
         Self {
-            storage: Storage::Linked {
+            storage: UnsafeCell::new(Storage::Linked {
                 first: vec![u32::MAX; vertex_count],
                 next: Vec::new(),
                 edges: Vec::new(),
                 degree: vec![0u32; vertex_count],
-            },
+            }),
         }
     }
 
     /// Construct a dense `Vec<Vec<E>>`-backed graph with `vertex_count` vertices.
     pub fn new_2d(vertex_count: usize) -> Self {
         Self {
-            storage: Storage::TwoD {
+            storage: UnsafeCell::new(Storage::TwoD {
                 edges: (0..vertex_count).map(|_| Vec::new()).collect(),
                 edge_count: 0,
-            },
+            }),
         }
     }
 
-    /// Auto-selecting constructor. `expected_edge_count` is a hint: if
-    /// `m >= K * n` the dense `TwoD` storage is chosen, else the sparse
-    /// `Linked` storage. `K` is tuned empirically (see Task 7's bench sweep).
-    pub fn new(vertex_count: usize, expected_edge_count: usize) -> Self {
-        const K: usize = 4; // tuned empirically; see storage_sweep benches.
-        if expected_edge_count >= K.saturating_mul(vertex_count) {
-            Self::new_2d(vertex_count)
-        } else {
-            Self::new_linked(vertex_count)
+    /// Construct a graph with compressed-sparse-row storage: the fastest to
+    /// build and traverse when the edges are added first and read afterwards.
+    pub fn new_csr(vertex_count: usize) -> Self {
+        Self {
+            storage: UnsafeCell::new(Storage::Csr(Csr::new(vertex_count))),
         }
+    }
+
+    /// The default storage, `new_csr`; `expected_edge_count` is accepted for
+    /// compatibility and ignored.
+    pub fn new(vertex_count: usize, expected_edge_count: usize) -> Self {
+        let _ = expected_edge_count;
+        Self::new_csr(vertex_count)
+    }
+
+    /// The storage, with any pending `Csr` build finished.
+    #[inline]
+    fn storage(&self) -> &Storage<E> {
+        // SAFETY: see the field; a build mutates only when `pending` is not empty,
+        // which only `&mut self` methods can cause, so no shared borrow is live.
+        unsafe {
+            let storage = &mut *self.storage.get();
+            if let Storage::Csr(csr) = storage {
+                if !csr.pending.is_empty() {
+                    if csr.rebuilds > 0 {
+                        let taken = std::mem::replace(csr, Csr::new(0));
+                        *storage = taken.into_two_d();
+                    } else {
+                        csr.build();
+                    }
+                }
+            }
+            &*self.storage.get()
+        }
+    }
+
+    /// The storage for mutation, with any pending `Csr` build finished.
+    #[inline]
+    fn storage_built_mut(&mut self) -> &mut Storage<E> {
+        self.storage();
+        self.storage.get_mut()
+    }
+
+    /// The storage for appending, without building.
+    #[inline]
+    fn storage_mut(&mut self) -> &mut Storage<E> {
+        self.storage.get_mut()
     }
 
     /// Helper used by `add_edge`'s Linked arm. Pushes a single edge entry,
     /// returning the global edge id of the new entry.
     fn push_one_linked(&mut self, from: usize, mut edge: E) -> usize {
         let logical_count = self.edge_count();
-        match &mut self.storage {
+        match self.storage_mut() {
             Storage::Linked {
                 first,
                 next,
@@ -123,18 +299,37 @@ impl<E: EdgeTrait> Graph<E> {
                 degree[from] += 1;
                 id
             }
-            Storage::TwoD { .. } => unreachable!("push_one_linked called on TwoD storage"),
+            _ => unreachable!("push_one_linked called on other storage"),
         }
     }
 
+    /// Adds an edge (and, for reversible edge types, its reverse). Returns a
+    /// cursor to the edge, which `Csr` storage invalidates at the next read.
     pub fn add_edge(&mut self, (from, edge): (usize, E)) -> usize {
         let to = edge.to();
         assert!(to < self.vertex_count());
-        match &self.storage {
+        match self.storage_mut() {
+            Storage::Csr(csr) => {
+                let mut edge = edge;
+                let direct_id = csr.edges.len() + csr.pending.len();
+                edge.set_id(csr.edge_count);
+                if E::REVERSABLE {
+                    let mut rev_edge = edge.reverse_edge(from);
+                    rev_edge.set_id(csr.edge_count);
+                    edge.set_reverse_id(direct_id + 1);
+                    rev_edge.set_reverse_id(direct_id);
+                    csr.pending.push((from as u32, edge));
+                    csr.pending.push((to as u32, rev_edge));
+                } else {
+                    csr.pending.push((from as u32, edge));
+                }
+                csr.edge_count += 1;
+                direct_id
+            }
             Storage::Linked { .. } => {
                 let direct_id = self.push_one_linked(from, edge);
                 if E::REVERSABLE {
-                    let mut rev_edge = match &mut self.storage {
+                    let mut rev_edge = match self.storage_mut() {
                         Storage::Linked { edges, .. } => {
                             let rev_id = edges.len();
                             let rev_edge = edges[direct_id].reverse_edge(from);
@@ -142,14 +337,14 @@ impl<E: EdgeTrait> Graph<E> {
                             edges[direct_id].set_reverse_id(rev_id);
                             rev_edge
                         }
-                        Storage::TwoD { .. } => unreachable!(),
+                        _ => unreachable!(),
                     };
                     rev_edge.set_reverse_id(direct_id);
                     self.push_one_linked(to, rev_edge);
                 }
                 direct_id
             }
-            Storage::TwoD { .. } => match &mut self.storage {
+            Storage::TwoD { .. } => match self.storage_mut() {
                 Storage::TwoD { edges, edge_count } => {
                     let mut edge = edge;
                     let direct_pos = edges[from].len();
@@ -170,78 +365,110 @@ impl<E: EdgeTrait> Graph<E> {
                     *edge_count += 1;
                     direct_pos
                 }
-                Storage::Linked { .. } => unreachable!(),
+                _ => unreachable!(),
             },
         }
     }
 
-    /// Converts linked storage into contiguous per-vertex rows, in place.
+    /// Makes the storage compressed sparse rows (`new_csr`), in place.
     ///
     /// Adjacency iteration order, edge ids and reverse links are preserved,
     /// so algorithms give identical results; repeated traversals (flows,
-    /// repeated searches) run up to twice as fast because edges of a vertex
-    /// become adjacent in memory. Cursors obtained earlier from `add_edge`,
+    /// repeated searches) run faster because edges of a vertex become
+    /// adjacent in memory. Cursors obtained earlier from `add_edge`,
     /// `iter_with_id` or `head_edge` are invalidated. Edges added afterwards
-    /// are appended after the existing ones. No-op for dense storage.
+    /// are appended after the existing ones. Finishes a pending build for
+    /// `Csr` storage and is otherwise a no-op there.
     pub fn compact(&mut self) {
-        if !matches!(self.storage, Storage::Linked { .. }) {
-            return;
-        }
-        let placeholder = Storage::TwoD {
-            edges: Vec::new(),
-            edge_count: 0,
-        };
-        let Storage::Linked {
-            first,
-            next,
-            edges,
-            degree,
-        } = std::mem::replace(&mut self.storage, placeholder)
-        else {
-            unreachable!()
-        };
-        // Position of every edge entry inside its vertex row.
-        let mut position = vec![0u32; edges.len()];
-        for &head in &first {
-            let mut cur = head;
-            let mut at = 0;
-            while cur != u32::MAX {
-                position[cur as usize] = at;
-                at += 1;
-                cur = next[cur as usize];
+        let n = self.vertex_count();
+        let placeholder = Storage::Csr(Csr::new(0));
+        match std::mem::replace(self.storage_mut(), placeholder) {
+            Storage::Csr(mut csr) => {
+                if !csr.pending.is_empty() {
+                    csr.build();
+                }
+                *self.storage_mut() = Storage::Csr(csr);
+            }
+            Storage::Linked {
+                first,
+                next,
+                edges,
+                degree,
+            } => {
+                let edge_count = if E::REVERSABLE {
+                    edges.len() / 2
+                } else {
+                    edges.len()
+                };
+                let mut offsets = vec![0u32; n + 1];
+                for v in 0..n {
+                    offsets[v + 1] = offsets[v] + degree[v];
+                }
+                // new position of every old edge id: the walk order of its list
+                let mut new_index = vec![0u32; edges.len()];
+                for v in 0..n {
+                    let mut cur = first[v];
+                    let mut at = offsets[v];
+                    while cur != u32::MAX {
+                        new_index[cur as usize] = at;
+                        at += 1;
+                        cur = next[cur as usize];
+                    }
+                }
+                let total = edges.len();
+                let mut sorted: Vec<E> = Vec::with_capacity(total);
+                let base = sorted.as_mut_ptr();
+                // SAFETY: `new_index` is a permutation of `0..total`: every slot is
+                // written exactly once before the length is set.
+                unsafe {
+                    for (i, e) in edges.into_iter().enumerate() {
+                        std::ptr::write(base.add(new_index[i] as usize), e);
+                    }
+                    sorted.set_len(total);
+                }
+                if E::TRACKS_REVERSE {
+                    for e in sorted.iter_mut() {
+                        let rev = e.reverse_id();
+                        e.set_reverse_id(new_index[rev] as usize);
+                    }
+                }
+                *self.storage_mut() = Storage::Csr(Csr {
+                    offsets,
+                    edges: sorted,
+                    pending: Vec::new(),
+                    edge_count,
+                    rebuilds: 0,
+                });
+            }
+            Storage::TwoD { edges, edge_count } => {
+                let mut offsets = vec![0u32; n + 1];
+                for v in 0..n {
+                    offsets[v + 1] = offsets[v] + edges[v].len() as u32;
+                }
+                let mut sorted: Vec<E> = Vec::with_capacity(offsets[n] as usize);
+                for row in edges {
+                    sorted.extend(row);
+                }
+                if E::TRACKS_REVERSE {
+                    // positions within the target's row become global indices
+                    for e in sorted.iter_mut() {
+                        let rev = e.reverse_id() as u32 + offsets[e.to()];
+                        e.set_reverse_id(rev as usize);
+                    }
+                }
+                *self.storage_mut() = Storage::Csr(Csr {
+                    offsets,
+                    edges: sorted,
+                    pending: Vec::new(),
+                    edge_count,
+                    rebuilds: 0,
+                });
             }
         }
-        let edge_count = if E::REVERSABLE {
-            edges.len() / 2
-        } else {
-            edges.len()
-        };
-        let mut slots: Vec<Option<E>> = edges.into_iter().map(Some).collect();
-        let rows = first
-            .iter()
-            .zip(degree.iter())
-            .map(|(&head, &deg)| {
-                let mut row = Vec::with_capacity(deg as usize);
-                let mut cur = head;
-                while cur != u32::MAX {
-                    let mut edge = slots[cur as usize].take().unwrap();
-                    if E::TRACKS_REVERSE {
-                        edge.set_reverse_id(position[edge.reverse_id()] as usize);
-                    }
-                    row.push(edge);
-                    cur = next[cur as usize];
-                }
-                row
-            })
-            .collect();
-        self.storage = Storage::TwoD {
-            edges: rows,
-            edge_count,
-        };
     }
 
     pub fn add_vertices(&mut self, cnt: usize) {
-        match &mut self.storage {
+        match self.storage_mut() {
             Storage::Linked { first, degree, .. } => {
                 let n = first.len();
                 first.resize(n + cnt, u32::MAX);
@@ -252,11 +479,15 @@ impl<E: EdgeTrait> Graph<E> {
                     edges.push(Vec::new());
                 }
             }
+            Storage::Csr(csr) => {
+                let end = *csr.offsets.last().unwrap();
+                csr.offsets.resize(csr.offsets.len() + cnt, end);
+            }
         }
     }
 
     pub fn clear(&mut self) {
-        match &mut self.storage {
+        match self.storage_mut() {
             Storage::Linked {
                 first,
                 next,
@@ -278,18 +509,24 @@ impl<E: EdgeTrait> Graph<E> {
                 }
                 *edge_count = 0;
             }
+            Storage::Csr(csr) => {
+                let n = csr.vertex_count();
+                *csr = Csr::new(n);
+            }
         }
     }
 
     pub fn vertex_count(&self) -> usize {
-        match &self.storage {
+        // no build needed: the vertex count does not depend on pending edges
+        match unsafe { &*self.storage.get() } {
             Storage::Linked { first, .. } => first.len(),
             Storage::TwoD { edges, .. } => edges.len(),
+            Storage::Csr(csr) => csr.vertex_count(),
         }
     }
 
     pub fn edge_count(&self) -> usize {
-        match &self.storage {
+        match unsafe { &*self.storage.get() } {
             Storage::Linked { edges, .. } => {
                 if E::REVERSABLE {
                     edges.len() / 2
@@ -298,20 +535,25 @@ impl<E: EdgeTrait> Graph<E> {
                 }
             }
             Storage::TwoD { edge_count, .. } => *edge_count,
+            Storage::Csr(csr) => csr.edge_count,
         }
     }
 
     pub fn degree(&self, v: usize) -> usize {
-        match &self.storage {
+        match self.storage() {
             Storage::Linked { degree, .. } => degree[v] as usize,
             Storage::TwoD { edges, .. } => edges[v].len(),
+            Storage::Csr(csr) => (csr.offsets[v + 1] - csr.offsets[v]) as usize,
         }
     }
 
     pub fn degrees(&self) -> Vec<usize> {
-        match &self.storage {
+        match self.storage() {
             Storage::Linked { degree, .. } => degree.iter().map(|&d| d as usize).collect(),
             Storage::TwoD { edges, .. } => edges.iter().map(|v| v.len()).collect(),
+            Storage::Csr(csr) => (0..csr.vertex_count())
+                .map(|v| (csr.offsets[v + 1] - csr.offsets[v]) as usize)
+                .collect(),
         }
     }
 
@@ -322,18 +564,32 @@ impl<E: EdgeTrait> Graph<E> {
     }
 
     /// Adjacency view for vertex `v`.
+    #[inline]
     pub fn adj(&self, v: usize) -> AdjView<'_, E> {
-        match &self.storage {
+        let storage = self.storage();
+        match storage {
             Storage::Linked { first, degree, .. } => AdjView {
                 inner: AdjViewInner::Linked {
-                    storage: &self.storage,
+                    storage,
                     head: first[v],
                     len: degree[v],
                 },
             },
             Storage::TwoD { edges, .. } => AdjView {
-                inner: AdjViewInner::Slice(&edges[v]),
+                inner: AdjViewInner::Slice {
+                    items: &edges[v],
+                    base: 0,
+                },
             },
+            Storage::Csr(csr) => {
+                let (from, to) = (csr.offsets[v] as usize, csr.offsets[v + 1] as usize);
+                AdjView {
+                    inner: AdjViewInner::Slice {
+                        items: &csr.edges[from..to],
+                        base: from as u32,
+                    },
+                }
+            }
         }
     }
 
@@ -343,7 +599,7 @@ impl<E: EdgeTrait> Graph<E> {
         // shapes prevent doing this inside a single `match &mut self.storage`
         // (the &mut borrow of `self.storage` blocks re-borrowing self as a
         // raw pointer), so peek the discriminant first and branch.
-        if matches!(self.storage, Storage::Linked { .. }) {
+        if matches!(self.storage(), Storage::Linked { .. }) {
             let head = self.head_edge(v);
             AdjViewMut {
                 inner: AdjViewMutInner::Linked {
@@ -352,10 +608,16 @@ impl<E: EdgeTrait> Graph<E> {
                 },
             }
         } else {
-            match &mut self.storage {
+            match self.storage_built_mut() {
                 Storage::TwoD { edges, .. } => AdjViewMut {
                     inner: AdjViewMutInner::Slice(&mut edges[v]),
                 },
+                Storage::Csr(csr) => {
+                    let (from, to) = (csr.offsets[v] as usize, csr.offsets[v + 1] as usize);
+                    AdjViewMut {
+                        inner: AdjViewMutInner::Slice(&mut csr.edges[from..to]),
+                    }
+                }
                 Storage::Linked { .. } => unreachable!(),
             }
         }
@@ -363,7 +625,7 @@ impl<E: EdgeTrait> Graph<E> {
 
     /// Head edge id for vertex `v`'s adjacency list, or `u32::MAX` if empty.
     pub fn head_edge(&self, v: usize) -> u32 {
-        match &self.storage {
+        match self.storage() {
             Storage::Linked { first, .. } => first[v],
             Storage::TwoD { edges, .. } => {
                 if edges[v].is_empty() {
@@ -372,35 +634,55 @@ impl<E: EdgeTrait> Graph<E> {
                     0
                 }
             }
+            Storage::Csr(csr) => {
+                if csr.offsets[v] == csr.offsets[v + 1] {
+                    u32::MAX
+                } else {
+                    csr.offsets[v]
+                }
+            }
         }
     }
 
-    /// Edge access by (vertex, cursor). For Linked storage the cursor is a
-    /// global edge id and the vertex is ignored. For TwoD storage the cursor
-    /// is a position within `edges[v]`.
+    /// Edge access by (vertex, cursor). For Linked and Csr storage the cursor
+    /// is a global edge index and the vertex is ignored. For TwoD storage the
+    /// cursor is a position within `edges[v]`.
+    #[inline]
     pub fn edge_at(&self, _v: usize, cursor: u32) -> &E {
-        match &self.storage {
+        match self.storage() {
             Storage::Linked { edges, .. } => &edges[cursor as usize],
             Storage::TwoD { edges, .. } => &edges[_v][cursor as usize],
+            Storage::Csr(csr) => &csr.edges[cursor as usize],
         }
     }
 
     /// Mutable counterpart of `edge_at`.
+    #[inline]
     pub fn edge_at_mut(&mut self, _v: usize, cursor: u32) -> &mut E {
-        match &mut self.storage {
+        match self.storage_built_mut() {
             Storage::Linked { edges, .. } => &mut edges[cursor as usize],
             Storage::TwoD { edges, .. } => &mut edges[_v][cursor as usize],
+            Storage::Csr(csr) => &mut csr.edges[cursor as usize],
         }
     }
 
     /// Advance a cursor in `v`'s adjacency list. Returns the next cursor or
     /// `u32::MAX` at the end.
+    #[inline]
     pub fn step_edge(&self, _v: usize, cursor: u32) -> u32 {
-        match &self.storage {
+        match self.storage() {
             Storage::Linked { next, .. } => next[cursor as usize],
             Storage::TwoD { edges, .. } => {
                 let nxt = cursor + 1;
                 if (nxt as usize) < edges[_v].len() {
+                    nxt
+                } else {
+                    u32::MAX
+                }
+            }
+            Storage::Csr(csr) => {
+                let nxt = cursor + 1;
+                if nxt < csr.offsets[_v + 1] {
                     nxt
                 } else {
                     u32::MAX
@@ -453,7 +735,8 @@ enum AdjViewInner<'a, E: EdgeTrait> {
         head: u32,
         len: u32,
     },
-    Slice(&'a [E]),
+    /// `base` is the cursor of the first item (0 for TwoD, the row offset for Csr).
+    Slice { items: &'a [E], base: u32 },
 }
 
 impl<'a, E: EdgeTrait> AdjView<'a, E> {
@@ -463,7 +746,7 @@ impl<'a, E: EdgeTrait> AdjView<'a, E> {
                 storage: *storage,
                 cur: *head,
             },
-            AdjViewInner::Slice(s) => AdjIterInner::Slice(s.iter()),
+            AdjViewInner::Slice { items, .. } => AdjIterInner::Slice(items.iter()),
         };
         AdjIter { inner }
     }
@@ -475,8 +758,9 @@ impl<'a, E: EdgeTrait> AdjView<'a, E> {
                 storage: *storage,
                 cur: *head,
             },
-            AdjViewInner::Slice(s) => AdjIterWithIdInner::Slice {
-                iter: s.iter().enumerate(),
+            AdjViewInner::Slice { items, base } => AdjIterWithIdInner::Slice {
+                iter: items.iter().enumerate(),
+                base: *base as usize,
             },
         };
         AdjIterWithId { inner }
@@ -485,7 +769,7 @@ impl<'a, E: EdgeTrait> AdjView<'a, E> {
     pub fn len(&self) -> usize {
         match &self.inner {
             AdjViewInner::Linked { len, .. } => *len as usize,
-            AdjViewInner::Slice(s) => s.len(),
+            AdjViewInner::Slice { items, .. } => items.len(),
         }
     }
 
@@ -493,22 +777,22 @@ impl<'a, E: EdgeTrait> AdjView<'a, E> {
         self.len() == 0
     }
 
-    /// O(i) walk for Linked; O(1) for TwoD.
+    /// O(i) walk for Linked; O(1) otherwise.
     pub fn get(&self, i: usize) -> Option<&'a E> {
         match &self.inner {
             AdjViewInner::Linked { .. } => self.iter().nth(i),
-            AdjViewInner::Slice(s) => s.get(i),
+            AdjViewInner::Slice { items, .. } => items.get(i),
         }
     }
 
     pub fn head_id(&self) -> u32 {
         match &self.inner {
             AdjViewInner::Linked { head, .. } => *head,
-            AdjViewInner::Slice(s) => {
-                if s.is_empty() {
+            AdjViewInner::Slice { items, base } => {
+                if items.is_empty() {
                     u32::MAX
                 } else {
-                    0
+                    *base
                 }
             }
         }
@@ -555,9 +839,7 @@ impl<'a, E: EdgeTrait> Iterator for AdjIter<'a, E> {
                         *cur = next[id];
                         Some(e)
                     }
-                    Storage::TwoD { .. } => {
-                        unreachable!("AdjIter::Linked never holds TwoD storage")
-                    }
+                    _ => unreachable!("AdjIter::Linked never holds other storage"),
                 }
             }
             AdjIterInner::Slice(it) => it.next(),
@@ -576,6 +858,7 @@ enum AdjIterWithIdInner<'a, E: EdgeTrait> {
     },
     Slice {
         iter: std::iter::Enumerate<std::slice::Iter<'a, E>>,
+        base: usize,
     },
 }
 
@@ -594,12 +877,10 @@ impl<'a, E: EdgeTrait> Iterator for AdjIterWithId<'a, E> {
                         *cur = next[id];
                         Some((id, e))
                     }
-                    Storage::TwoD { .. } => {
-                        unreachable!("AdjIterWithId::Linked never holds TwoD storage")
-                    }
+                    _ => unreachable!("AdjIterWithId::Linked never holds other storage"),
                 }
             }
-            AdjIterWithIdInner::Slice { iter } => iter.next(),
+            AdjIterWithIdInner::Slice { iter, base } => iter.next().map(|(i, e)| (*base + i, e)),
         }
     }
 }
@@ -658,16 +939,14 @@ impl<'a, E: EdgeTrait> Iterator for AdjIterMut<'a, E> {
                 // edge index is visited at most once, so the yielded `&mut E`
                 // references do not alias.
                 unsafe {
-                    match &mut (**graph).storage {
+                    match &mut *(**graph).storage.get() {
                         Storage::Linked { edges, next, .. } => {
                             let edges_ptr = edges.as_mut_ptr();
                             let next_ptr = next.as_ptr();
                             *cur = *next_ptr.add(id);
                             Some(&mut *edges_ptr.add(id))
                         }
-                        Storage::TwoD { .. } => {
-                            unreachable!("AdjIterMut::Linked never holds TwoD storage")
-                        }
+                        _ => unreachable!("AdjIterMut::Linked never holds other storage"),
                     }
                 }
             }
@@ -680,7 +959,7 @@ macro_rules! with_edges_impl {
     ($edge: ident, $name: ident) => {
         impl Graph<$edge<()>> {
             pub fn $name(n: usize, edges: &[(usize, usize)]) -> Self {
-                let mut graph = Self::new_linked(n);
+                let mut graph = Self::new_csr(n);
                 for &(from, to) in edges {
                     graph.add_edge($edge::new(from, to));
                 }
@@ -691,7 +970,7 @@ macro_rules! with_edges_impl {
     ($edge: ident, $name: ident, payload) => {
         impl<P: Clone> Graph<$edge<P>> {
             pub fn $name(n: usize, edges: &[(usize, usize, P)]) -> Self {
-                let mut graph = Self::new_linked(n);
+                let mut graph = Self::new_csr(n);
                 for (from, to, p) in edges.iter() {
                     graph.add_edge($edge::with_payload(*from, *to, p.clone()));
                 }
@@ -708,7 +987,7 @@ with_edges_impl!(BiEdge, with_biedges_with_payload, payload);
 
 impl Graph<BiEdge<()>> {
     pub fn with_parents(p: &[usize]) -> Self {
-        let mut graph = Self::new_linked(p.len() + 1);
+        let mut graph = Self::new_csr(p.len() + 1);
         for i in 0..p.len() {
             graph.add_edge(BiEdge::new(p[i], i + 1));
         }
@@ -723,7 +1002,7 @@ pub struct CostAndFlow<C> {
 
 #[cfg(test)]
 mod compact_tests {
-    use crate::graph::edges::bi_edge::BiEdge;
+    use crate::graph::edges::bi_edge::{BiEdge, BiEdgeWithId};
     use crate::graph::edges::edge::Edge;
     use crate::graph::edges::edge_trait::EdgeTrait;
     use crate::graph::edges::flow_edge::FlowEdgeWithId;
@@ -800,5 +1079,157 @@ mod compact_tests {
             flow.add_edge(FlowEdgeWithId::new(0, n - 1, 5));
             assert_eq!(flow.edge_count(), m + 1);
         }
+    }
+
+    /// Everything a cursor walk sees must agree with the adjacency iterators.
+    fn cursor_walk<E: EdgeTrait>(g: &Graph<E>, v: usize) -> Vec<(usize, usize, usize)> {
+        let mut res = Vec::new();
+        let mut cur = g.head_edge(v);
+        while cur != u32::MAX {
+            let e = g.edge_at(v, cur);
+            res.push((cur as usize, e.to(), e.id()));
+            cur = g.step_edge(v, cur);
+        }
+        res
+    }
+
+    #[test]
+    fn csr_storage_agrees_with_the_other_layouts() {
+        let mut rng = Random::new_with_seed(2026);
+        for round in 0..200 {
+            let n = rng.gen_range(1..=12usize);
+            let m = rng.gen_range(0..=40usize);
+            let pairs: Vec<(usize, usize)> = (0..m)
+                .map(|_| (rng.gen_range(0..n), rng.gen_range(0..n)))
+                .collect();
+            let mut csr: Graph<BiEdgeWithId<()>> = Graph::new(n, m);
+            let mut two_d: Graph<BiEdgeWithId<()>> = Graph::new_2d(n);
+            let mut flow: Graph<FlowEdgeWithId<i64, ()>> = Graph::new_csr(n);
+            let mut flow_linked: Graph<FlowEdgeWithId<i64, ()>> = Graph::new_linked(n);
+            for &(a, b) in &pairs {
+                csr.add_edge(BiEdgeWithId::new(a, b));
+                two_d.add_edge(BiEdgeWithId::new(a, b));
+                let c = rng.gen_range(0..10i64);
+                flow.add_edge(FlowEdgeWithId::new(a, b, c));
+                flow_linked.add_edge(FlowEdgeWithId::new(a, b, c));
+            }
+            assert_eq!(csr.edge_count(), m);
+            assert_eq!(csr.vertex_count(), n);
+            // same rows, in insertion order, as the dense layout
+            assert_eq!(snapshot(&csr), snapshot(&two_d));
+            assert_eq!(csr.degrees(), two_d.degrees());
+            for v in 0..n {
+                assert_eq!(csr.degree(v), csr.adj(v).len());
+                let by_cursor = cursor_walk(&csr, v);
+                let by_iter: Vec<(usize, usize, usize)> = csr
+                    .adj(v)
+                    .iter_with_id()
+                    .map(|(cursor, e)| (cursor, e.to(), e.id()))
+                    .collect();
+                assert_eq!(by_cursor, by_iter);
+                assert_eq!(csr.adj(v).head_id(), csr.head_edge(v));
+                for (i, e) in csr.adj(v).iter().enumerate() {
+                    assert_eq!(csr.adj(v).get(i).map(|x| x.to()), Some(e.to()));
+                }
+            }
+            // reverse links of flow edges point back, before and after a rebuild
+            let check_reverse = |g: &Graph<FlowEdgeWithId<i64, ()>>| {
+                for v in 0..n {
+                    for (cursor, e) in g.adj(v).iter_with_id() {
+                        let rev = g.edge_at(e.to(), e.reverse_id() as u32);
+                        assert_eq!(rev.to(), v);
+                        assert_eq!(rev.reverse_id(), cursor);
+                        assert_eq!(rev.id(), e.id());
+                    }
+                }
+            };
+            check_reverse(&flow);
+            if n >= 2 {
+                let expected = flow_linked.clone().max_flow(0, n - 1);
+                assert_eq!(flow.clone().max_flow(0, n - 1), expected);
+            }
+            // edges added after a read: first a rebuild, then the switch to rows; both keep
+            // order, ids, reverse links and the answers
+            let extra = rng.gen_range(1..=5usize);
+            for step in 0..3 {
+                let before = snapshot(&flow);
+                let mut added = Vec::new();
+                for _ in 0..extra {
+                    let (a, b) = (rng.gen_range(0..n), rng.gen_range(0..n));
+                    let c = rng.gen_range(0..10i64);
+                    flow.add_edge(FlowEdgeWithId::new(a, b, c));
+                    flow_linked.add_edge(FlowEdgeWithId::new(a, b, c));
+                    added.push((a, b));
+                }
+                let after = snapshot(&flow);
+                for v in 0..n {
+                    assert_eq!(
+                        &after[v][..before[v].len()],
+                        &before[v][..],
+                        "round {} step {}",
+                        round,
+                        step
+                    );
+                }
+                assert_eq!(flow.edge_count(), flow_linked.edge_count());
+                check_reverse(&flow);
+                if n >= 2 {
+                    let expected = flow_linked.clone().max_flow(0, n - 1);
+                    assert_eq!(flow.clone().max_flow(0, n - 1), expected);
+                }
+                for v in 0..n {
+                    let by_cursor = cursor_walk(&flow, v);
+                    let by_iter: Vec<(usize, usize, usize)> = flow
+                        .adj(v)
+                        .iter_with_id()
+                        .map(|(cursor, e)| (cursor, e.to(), e.id()))
+                        .collect();
+                    assert_eq!(by_cursor, by_iter);
+                }
+            }
+            // more vertices and edges to them
+            flow.add_vertices(2);
+            flow_linked.add_vertices(2);
+            assert_eq!(flow.vertex_count(), n + 2);
+            flow.add_edge(FlowEdgeWithId::new(0, n + 1, 3));
+            flow_linked.add_edge(FlowEdgeWithId::new(0, n + 1, 3));
+            assert_eq!(flow.adj(n + 1).len(), 1);
+            check_reverse(&flow);
+            assert_eq!(
+                flow.clone().max_flow(0, n + 1),
+                flow_linked.clone().max_flow(0, n + 1)
+            );
+            // clearing starts over
+            csr.clear();
+            assert_eq!(csr.edge_count(), 0);
+            assert!((0..n).all(|v| csr.adj(v).is_empty()));
+            csr.add_edge(BiEdgeWithId::new(0, n - 1));
+            assert_eq!(csr.adj(n - 1).len(), if n == 1 { 2 } else { 1 });
+        }
+    }
+
+    #[test]
+    fn compact_turns_rows_into_csr_too() {
+        let mut g: Graph<BiEdgeWithId<()>> = Graph::new_2d(4);
+        for &(a, b) in &[(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)] {
+            g.add_edge(BiEdgeWithId::new(a, b));
+        }
+        let before = snapshot(&g);
+        g.compact();
+        assert_eq!(snapshot(&g), before);
+        assert_eq!(g.edge_count(), 5);
+        assert_eq!(cursor_walk(&g, 0).len(), 3);
+        let mut f: Graph<FlowEdgeWithId<i64, ()>> = Graph::new_2d(3);
+        f.add_edge(FlowEdgeWithId::new(0, 1, 4));
+        f.add_edge(FlowEdgeWithId::new(1, 2, 2));
+        f.add_edge(FlowEdgeWithId::new(0, 2, 1));
+        f.compact();
+        for v in 0..3 {
+            for (cursor, e) in f.adj(v).iter_with_id() {
+                let rev = f.edge_at(e.to(), e.reverse_id() as u32);
+                assert_eq!((rev.to(), rev.reverse_id()), (v, cursor));
+            }
+        }
+        assert_eq!(f.max_flow(0, 2), 3);
     }
 }

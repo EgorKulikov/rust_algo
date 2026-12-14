@@ -96,7 +96,7 @@ impl<E: EdgeTrait> StronglyConnectedComponentsTrait for Graph<E> {
             order[pos[c]] = v;
             pos[c] += 1;
         }
-        let mut res = Graph::new_linked(comps);
+        let mut res = Graph::new_csr(comps);
         let mut seen = vec![usize::MAX; comps];
         for c in 0..comps {
             for &v in &order[start[c]..start[c + 1]] {

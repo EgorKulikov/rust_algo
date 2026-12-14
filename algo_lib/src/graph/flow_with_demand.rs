@@ -17,7 +17,7 @@ impl<C: AdditionMonoidWithSub + Ord + Copy + MinMax, E: FlowEdgeTrait<C, Payload
 {
     #[allow(clippy::needless_range_loop)]
     fn flow_with_demand(&mut self, source: usize, destination: usize) -> bool {
-        let mut flow_graph = Graph::new_linked(self.vertex_count() + 2);
+        let mut flow_graph = Graph::new_csr(self.vertex_count() + 2);
         // Lower bounds entering and leaving each vertex, kept separately so
         // unsigned capacity types never go below zero.
         let mut incoming = vec![C::zero(); self.vertex_count()];
