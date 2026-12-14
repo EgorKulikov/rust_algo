@@ -1,3 +1,0 @@
-open_task_command = ["rustrover.cmd", "$FILE", "--line", "$LINE", "--column", "$COLUMN"]
-input_file_extension = ".in"
-output_file_extension = ".ans"

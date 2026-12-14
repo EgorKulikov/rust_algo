@@ -84,10 +84,10 @@ mod tester {
     use crate::{run, TASK_TYPE};
     use algo_lib::io::input::Input;
     use algo_lib::io::output::Output;
-    use tester::classic::default_checker_eps_rel;
-    use tester::interactive::std_interactor;
-    use tester::test_set::GeneratedTestSet;
-    use tester::Tester;
+    use legacy_tester::classic::default_checker_eps_rel;
+    use legacy_tester::interactive::std_interactor;
+    use legacy_tester::test_set::GeneratedTestSet;
+    use legacy_tester::Tester;
 
     const PRINT_LIMIT: usize = 1000;
 

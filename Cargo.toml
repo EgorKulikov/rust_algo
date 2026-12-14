@@ -4,6 +4,7 @@ members = [
     "algo_lib",
     "main",
     "tester",
+    "legacy_tester",
     "run",
 ]
 

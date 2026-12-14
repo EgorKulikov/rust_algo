@@ -151,11 +151,11 @@ mod tester {
     use algo_lib::string::str::StrReader;
     use std::io::{Read, Write};
     use std::thread::yield_now;
-    use tester::classic::default_checker;
-    use tester::interactive::std_interactor;
-    use tester::interactive::SolutionRunner;
-    use tester::test_set::GeneratedTestSet;
-    use tester::Tester;
+    use legacy_tester::classic::default_checker;
+    use legacy_tester::interactive::std_interactor;
+    use legacy_tester::interactive::SolutionRunner;
+    use legacy_tester::test_set::GeneratedTestSet;
+    use legacy_tester::Tester;
 
     const PRINT_LIMIT: usize = 1000;
 

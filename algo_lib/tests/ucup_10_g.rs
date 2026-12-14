@@ -227,9 +227,9 @@ mod tester {
     use algo_lib::io::input::Input;
     use algo_lib::io::output::Output;
     use algo_lib::numbers::num_traits::bit_ops::BitOps;
-    use tester::interactive::std_interactor;
-    use tester::test_set::GeneratedTestSet;
-    use tester::Tester;
+    use legacy_tester::interactive::std_interactor;
+    use legacy_tester::test_set::GeneratedTestSet;
+    use legacy_tester::Tester;
 
     const PRINT_LIMIT: usize = 1000;
 
