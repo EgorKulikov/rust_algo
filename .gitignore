@@ -14,3 +14,6 @@ __pycache__/
 
 # Advent of Code task json files hold the puzzle inputs, which must not be redistributed
 archive/**/* - Advent Of Code/*.json
+
+# outputs the tester writes next to the test inputs (the expected answers are the .ans files)
+algo_lib/tests/**/*.out
