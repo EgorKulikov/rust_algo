@@ -41,8 +41,8 @@ pub struct Combinations<M: BaseModInt<T> + From<usize> = ModIntF, T = u32> {
 impl<T: IntegerSemiRing + Copy, M: BaseModInt<T> + From<usize>> Combinations<M, T> {
     pub fn new(len: usize) -> Self {
         Self {
-            fact: factorials(len),
-            inv_fact: inverse_factorials(len),
+            fact: factorials(len + 1),
+            inv_fact: inverse_factorials(len + 1),
             phantom_data: PhantomData,
         }
     }
@@ -147,4 +147,41 @@ pub fn mod_sqrt<T: Into<u64> + Copy, M: BaseModInt<T>>(a: M) -> Option<M> {
         r *= b;
     }
     Some(r)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::numbers::mod_int::ModInt7;
+    use crate::numbers::num_traits::algebra::{One, Zero};
+
+    #[test]
+    fn combinations_table_covers_its_len() {
+        let n = 20;
+        let comb = Combinations::<ModInt7>::new(n);
+        let mut fact = ModInt7::one();
+        for i in 0..=n {
+            if i > 0 {
+                fact *= ModInt7::from(i);
+            }
+            assert_eq!(comb.fact(i), fact);
+            assert_eq!(comb.fact(i) * comb.inv_fact(i), ModInt7::one());
+            for k in 0..=i {
+                assert_eq!(
+                    comb.c(i, k),
+                    combinations::<u32, ModInt7>(i, k),
+                    "C({}, {})",
+                    i,
+                    k
+                );
+                assert_eq!(comb.c(i, k) * comb.c_inv(i, k), ModInt7::one());
+            }
+            assert_eq!(comb.c(i, i + 1), ModInt7::zero());
+        }
+        assert_eq!(comb.comb_with_rep(3, 2), ModInt7::from(6));
+        assert_eq!(comb.comb_with_rep(0, 0), ModInt7::one());
+        assert_eq!(comb.comb_with_rep(0, 1), ModInt7::zero());
+        let empty = Combinations::<ModInt7>::new(0);
+        assert_eq!(empty.c(0, 0), ModInt7::one());
+    }
 }

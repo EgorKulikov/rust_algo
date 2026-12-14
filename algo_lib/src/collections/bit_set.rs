@@ -65,7 +65,8 @@ impl BitSet {
     }
 
     pub fn flip(&mut self, at: usize) {
-        self.change(at, !self[at]);
+        assert!(at < self.len);
+        self.data[Self::index(at)].flip_bit(at & 63);
     }
 
     #[allow(clippy::len_without_is_empty)]
@@ -113,6 +114,26 @@ impl BitSet {
 
     pub fn count_ones(&self) -> usize {
         self.data.iter().map(|x| x.count_ones() as usize).sum()
+    }
+
+    /// The `len` bits starting at `from`, bit `from` lowest; `len` is at most 64.
+    pub fn slice(&self, from: usize, len: usize) -> u64 {
+        assert!(from + len <= self.len);
+        assert!(len <= 64);
+        if len == 0 {
+            return 0;
+        }
+        let index = Self::index(from);
+        let mut res = self.data[index];
+        let id = from & 63;
+        res >>= id;
+        if id + len > 64 {
+            res |= self.data[index + 1] << (64 - id);
+        }
+        if len < 64 {
+            res &= (1 << len) - 1;
+        }
+        res
     }
 
     pub fn shift_left_or(&mut self, rhs: usize) {
@@ -407,5 +428,65 @@ mod test {
         }
         let iter_count = bs.iter().count();
         assert_eq!(iter_count, bs.count_ones());
+    }
+
+    #[test]
+    fn flip_toggles_one_bit() {
+        let mut bs = BitSet::new(130);
+        for i in [0, 63, 64, 129] {
+            bs.flip(i);
+        }
+        assert_eq!(bs.iter().collect::<Vec<_>>(), vec![0, 63, 64, 129]);
+        bs.flip(63);
+        assert!(!bs[63] && bs[0] && bs[64] && bs[129]);
+        assert_eq!(bs.count_ones(), 3);
+        bs.flip(63);
+        bs.flip(63);
+        assert_eq!(bs.count_ones(), 3);
+    }
+
+    #[test]
+    fn slice_matches_bits() {
+        let n = 200;
+        let mut bs = BitSet::new(n);
+        let mut bits = vec![false; n];
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        for (i, bit) in bits.iter_mut().enumerate() {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            if state & 1 == 1 {
+                bs.set(i);
+                *bit = true;
+            }
+        }
+        for from in 0..=n {
+            for len in 0..=64.min(n - from) {
+                let mut expected = 0u64;
+                for (j, &bit) in bits[from..from + len].iter().enumerate() {
+                    if bit {
+                        expected |= 1 << j;
+                    }
+                }
+                assert_eq!(bs.slice(from, len), expected, "from {} len {}", from, len);
+            }
+        }
+    }
+
+    #[test]
+    fn slice_edges() {
+        let mut bs = BitSet::new(64);
+        bs.fill(true);
+        assert_eq!(bs.slice(0, 64), u64::MAX);
+        assert_eq!(bs.slice(1, 63), u64::MAX >> 1);
+        assert_eq!(bs.slice(64, 0), 0);
+        assert_eq!(bs.slice(10, 0), 0);
+        let mut bs = BitSet::new(128);
+        bs.set(63);
+        bs.set(64);
+        assert_eq!(bs.slice(63, 2), 0b11);
+        assert_eq!(bs.slice(63, 64), 0b11);
+        assert_eq!(bs.slice(1, 64), (1u64 << 62) | (1u64 << 63));
+        assert_eq!(bs.slice(64, 64), 1);
     }
 }

@@ -146,7 +146,7 @@ impl<T> Arr2d<T> {
         &self.data
     }
 
-    pub fn indices(&self) -> impl DoubleEndedIterator<Item = (usize, usize)> {
+    pub fn indices(&self) -> impl DoubleEndedIterator<Item = (usize, usize)> + 'static {
         let m = self.d2();
         (0..self.d1).flat_map(move |i| (0..m).map(move |j| (i, j)))
     }
@@ -288,5 +288,25 @@ impl<T: Readable> Readable for Arr2d<T> {
         let d1 = input.read();
         let d2 = input.read();
         input.read_table(d1, d2)
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn indices_outlive_the_array() {
+        let indices = {
+            let a = Arr2d::new(2, 3, 0);
+            a.indices()
+        };
+        assert_eq!(
+            indices.collect::<Vec<_>>(),
+            vec![(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]
+        );
+        assert_eq!(Arr2d::new(2, 2, 0).indices().next_back(), Some((1, 1)));
+        assert_eq!(Arr2d::new(0, 5, 0).indices().count(), 0);
+        assert_eq!(Arr2d::new(5, 0, 0).indices().count(), 0);
     }
 }
