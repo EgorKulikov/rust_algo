@@ -281,8 +281,7 @@ impl<E: EdgeTrait> Graph<E> {
 
     /// Helper used by `add_edge`'s Linked arm. Pushes a single edge entry,
     /// returning the global edge id of the new entry.
-    fn push_one_linked(&mut self, from: usize, mut edge: E) -> usize {
-        let logical_count = self.edge_count();
+    fn push_one_linked(&mut self, from: usize, edge: E) -> usize {
         match self.storage_mut() {
             Storage::Linked {
                 first,
@@ -291,7 +290,6 @@ impl<E: EdgeTrait> Graph<E> {
                 degree,
             } => {
                 let id = edges.len();
-                edge.set_id(logical_count);
                 edges.push(edge);
                 // LIFO prepend: new edge becomes head, points at the previous head.
                 next.push(first[from]);
@@ -312,10 +310,8 @@ impl<E: EdgeTrait> Graph<E> {
             Storage::Csr(csr) => {
                 let mut edge = edge;
                 let direct_id = csr.edges.len() + csr.pending.len();
-                edge.set_id(csr.edge_count);
                 if E::REVERSABLE {
                     let mut rev_edge = edge.reverse_edge(from);
-                    rev_edge.set_id(csr.edge_count);
                     edge.set_reverse_id(direct_id + 1);
                     rev_edge.set_reverse_id(direct_id);
                     csr.pending.push((from as u32, edge));
@@ -346,10 +342,7 @@ impl<E: EdgeTrait> Graph<E> {
             }
             Storage::TwoD { .. } => match self.storage_mut() {
                 Storage::TwoD { edges, edge_count } => {
-                    let mut edge = edge;
                     let direct_pos = edges[from].len();
-                    let logical_id = *edge_count;
-                    edge.set_id(logical_id);
                     edges[from].push(edge);
                     if E::REVERSABLE {
                         // `rev_pos` is computed AFTER the direct push so a
@@ -357,7 +350,6 @@ impl<E: EdgeTrait> Graph<E> {
                         // entry already in `edges[to]`.
                         let rev_pos = edges[to].len();
                         let mut rev_edge = edges[from][direct_pos].reverse_edge(from);
-                        rev_edge.set_id(logical_id);
                         edges[from][direct_pos].set_reverse_id(rev_pos);
                         rev_edge.set_reverse_id(direct_pos);
                         edges[to].push(rev_edge);
@@ -1002,18 +994,19 @@ pub struct CostAndFlow<C> {
 
 #[cfg(test)]
 mod compact_tests {
-    use crate::graph::edges::bi_edge::{BiEdge, BiEdgeWithId};
+    use crate::graph::edges::bi_edge::BiEdge;
     use crate::graph::edges::edge::Edge;
     use crate::graph::edges::edge_trait::EdgeTrait;
-    use crate::graph::edges::flow_edge::FlowEdgeWithId;
+    use crate::graph::edges::flow_edge::FlowEdge;
     use crate::graph::edges::flow_edge_trait::FlowEdgeTrait;
     use crate::graph::max_flow::MaxFlow;
     use crate::graph::Graph;
     use crate::misc::random::{Random, RandomTrait};
 
-    fn snapshot<E: EdgeTrait>(g: &Graph<E>) -> Vec<Vec<(usize, usize)>> {
+    /// `(to, payload)` of every entry; the payload is the index of the edge.
+    fn snapshot<E: EdgeTrait<Payload = usize>>(g: &Graph<E>) -> Vec<Vec<(usize, usize)>> {
         (0..g.vertex_count())
-            .map(|v| g.adj(v).iter().map(|e| (e.to(), e.id())).collect())
+            .map(|v| g.adj(v).iter().map(|e| (e.to(), *e.payload())).collect())
             .collect()
     }
 
@@ -1027,20 +1020,20 @@ mod compact_tests {
                 .map(|_| (rng.gen_range(0..n), rng.gen_range(0..n)))
                 .collect();
 
-            let mut plain: Graph<Edge<()>> = Graph::new_linked(n);
-            let mut bi: Graph<BiEdge<()>> = Graph::new_linked(n);
-            let mut flow: Graph<FlowEdgeWithId<i64, ()>> = Graph::new_linked(n);
-            for &(a, b) in &pairs {
-                plain.add_edge(Edge::new(a, b));
-                bi.add_edge(BiEdge::new(a, b));
-                flow.add_edge(FlowEdgeWithId::new(a, b, rng.gen_range(0..10i64)));
+            let mut plain: Graph<Edge<usize>> = Graph::new_linked(n);
+            let mut bi: Graph<BiEdge<usize>> = Graph::new_linked(n);
+            let mut flow: Graph<FlowEdge<i64, usize>> = Graph::new_linked(n);
+            for (i, &(a, b)) in pairs.iter().enumerate() {
+                plain.add_edge(Edge::with_payload(a, b, i));
+                bi.add_edge(BiEdge::with_payload(a, b, i));
+                flow.add_edge(FlowEdge::with_payload(a, b, rng.gen_range(0..10i64), i));
             }
             let targets =
                 |g: &dyn Fn(usize) -> Vec<usize>| -> Vec<Vec<usize>> { (0..n).map(g).collect() };
             let plain_targets =
-                |g: &Graph<Edge<()>>| targets(&|v| g.adj(v).iter().map(|e| e.to()).collect());
+                |g: &Graph<Edge<usize>>| targets(&|v| g.adj(v).iter().map(|e| e.to()).collect());
             let bi_targets =
-                |g: &Graph<BiEdge<()>>| targets(&|v| g.adj(v).iter().map(|e| e.to()).collect());
+                |g: &Graph<BiEdge<usize>>| targets(&|v| g.adj(v).iter().map(|e| e.to()).collect());
             let (sp, sb, sf) = (plain_targets(&plain), bi_targets(&bi), snapshot(&flow));
             let mut reference = flow.clone();
             plain.compact();
@@ -1059,7 +1052,6 @@ mod compact_tests {
                     let rev = flow.edge_at(e.to(), e.reverse_id() as u32);
                     assert_eq!(rev.to(), v);
                     assert_eq!(rev.reverse_id(), cursor as usize);
-                    assert_eq!(rev.id(), e.id());
                 }
                 assert_eq!(flow.degree(v), sf[v].len());
             }
@@ -1068,7 +1060,7 @@ mod compact_tests {
                 let mut compacted = flow.clone();
                 let expected = reference.max_flow(0, n - 1);
                 assert_eq!(compacted.max_flow(0, n - 1), expected);
-                let flows = |g: &Graph<FlowEdgeWithId<i64, ()>>| -> Vec<Vec<i64>> {
+                let flows = |g: &Graph<FlowEdge<i64, usize>>| -> Vec<Vec<i64>> {
                     (0..n)
                         .map(|v| g.adj(v).iter().map(|e| e.flow(g)).collect())
                         .collect()
@@ -1076,18 +1068,21 @@ mod compact_tests {
                 assert_eq!(flows(&compacted), flows(&reference));
             }
             // adding edges after compaction still works
-            flow.add_edge(FlowEdgeWithId::new(0, n - 1, 5));
+            flow.add_edge(FlowEdge::with_payload(0, n - 1, 5, m));
             assert_eq!(flow.edge_count(), m + 1);
         }
     }
 
     /// Everything a cursor walk sees must agree with the adjacency iterators.
-    fn cursor_walk<E: EdgeTrait>(g: &Graph<E>, v: usize) -> Vec<(usize, usize, usize)> {
+    fn cursor_walk<E: EdgeTrait<Payload = usize>>(
+        g: &Graph<E>,
+        v: usize,
+    ) -> Vec<(usize, usize, usize)> {
         let mut res = Vec::new();
         let mut cur = g.head_edge(v);
         while cur != u32::MAX {
             let e = g.edge_at(v, cur);
-            res.push((cur as usize, e.to(), e.id()));
+            res.push((cur as usize, e.to(), *e.payload()));
             cur = g.step_edge(v, cur);
         }
         res
@@ -1102,16 +1097,16 @@ mod compact_tests {
             let pairs: Vec<(usize, usize)> = (0..m)
                 .map(|_| (rng.gen_range(0..n), rng.gen_range(0..n)))
                 .collect();
-            let mut csr: Graph<BiEdgeWithId<()>> = Graph::new(n, m);
-            let mut two_d: Graph<BiEdgeWithId<()>> = Graph::new_2d(n);
-            let mut flow: Graph<FlowEdgeWithId<i64, ()>> = Graph::new_csr(n);
-            let mut flow_linked: Graph<FlowEdgeWithId<i64, ()>> = Graph::new_linked(n);
-            for &(a, b) in &pairs {
-                csr.add_edge(BiEdgeWithId::new(a, b));
-                two_d.add_edge(BiEdgeWithId::new(a, b));
+            let mut csr: Graph<BiEdge<usize>> = Graph::new(n, m);
+            let mut two_d: Graph<BiEdge<usize>> = Graph::new_2d(n);
+            let mut flow: Graph<FlowEdge<i64, usize>> = Graph::new_csr(n);
+            let mut flow_linked: Graph<FlowEdge<i64, usize>> = Graph::new_linked(n);
+            for (i, &(a, b)) in pairs.iter().enumerate() {
+                csr.add_edge(BiEdge::with_payload(a, b, i));
+                two_d.add_edge(BiEdge::with_payload(a, b, i));
                 let c = rng.gen_range(0..10i64);
-                flow.add_edge(FlowEdgeWithId::new(a, b, c));
-                flow_linked.add_edge(FlowEdgeWithId::new(a, b, c));
+                flow.add_edge(FlowEdge::with_payload(a, b, c, i));
+                flow_linked.add_edge(FlowEdge::with_payload(a, b, c, i));
             }
             assert_eq!(csr.edge_count(), m);
             assert_eq!(csr.vertex_count(), n);
@@ -1124,7 +1119,7 @@ mod compact_tests {
                 let by_iter: Vec<(usize, usize, usize)> = csr
                     .adj(v)
                     .iter_with_id()
-                    .map(|(cursor, e)| (cursor, e.to(), e.id()))
+                    .map(|(cursor, e)| (cursor, e.to(), *e.payload()))
                     .collect();
                 assert_eq!(by_cursor, by_iter);
                 assert_eq!(csr.adj(v).head_id(), csr.head_edge(v));
@@ -1133,13 +1128,12 @@ mod compact_tests {
                 }
             }
             // reverse links of flow edges point back, before and after a rebuild
-            let check_reverse = |g: &Graph<FlowEdgeWithId<i64, ()>>| {
+            let check_reverse = |g: &Graph<FlowEdge<i64, usize>>| {
                 for v in 0..n {
                     for (cursor, e) in g.adj(v).iter_with_id() {
                         let rev = g.edge_at(e.to(), e.reverse_id() as u32);
                         assert_eq!(rev.to(), v);
                         assert_eq!(rev.reverse_id(), cursor);
-                        assert_eq!(rev.id(), e.id());
                     }
                 }
             };
@@ -1157,8 +1151,9 @@ mod compact_tests {
                 for _ in 0..extra {
                     let (a, b) = (rng.gen_range(0..n), rng.gen_range(0..n));
                     let c = rng.gen_range(0..10i64);
-                    flow.add_edge(FlowEdgeWithId::new(a, b, c));
-                    flow_linked.add_edge(FlowEdgeWithId::new(a, b, c));
+                    let i = flow.edge_count();
+                    flow.add_edge(FlowEdge::with_payload(a, b, c, i));
+                    flow_linked.add_edge(FlowEdge::with_payload(a, b, c, i));
                     added.push((a, b));
                 }
                 let after = snapshot(&flow);
@@ -1182,7 +1177,7 @@ mod compact_tests {
                     let by_iter: Vec<(usize, usize, usize)> = flow
                         .adj(v)
                         .iter_with_id()
-                        .map(|(cursor, e)| (cursor, e.to(), e.id()))
+                        .map(|(cursor, e)| (cursor, e.to(), *e.payload()))
                         .collect();
                     assert_eq!(by_cursor, by_iter);
                 }
@@ -1191,8 +1186,9 @@ mod compact_tests {
             flow.add_vertices(2);
             flow_linked.add_vertices(2);
             assert_eq!(flow.vertex_count(), n + 2);
-            flow.add_edge(FlowEdgeWithId::new(0, n + 1, 3));
-            flow_linked.add_edge(FlowEdgeWithId::new(0, n + 1, 3));
+            let i = flow.edge_count();
+            flow.add_edge(FlowEdge::with_payload(0, n + 1, 3, i));
+            flow_linked.add_edge(FlowEdge::with_payload(0, n + 1, 3, i));
             assert_eq!(flow.adj(n + 1).len(), 1);
             check_reverse(&flow);
             assert_eq!(
@@ -1203,26 +1199,26 @@ mod compact_tests {
             csr.clear();
             assert_eq!(csr.edge_count(), 0);
             assert!((0..n).all(|v| csr.adj(v).is_empty()));
-            csr.add_edge(BiEdgeWithId::new(0, n - 1));
+            csr.add_edge(BiEdge::with_payload(0, n - 1, 0));
             assert_eq!(csr.adj(n - 1).len(), if n == 1 { 2 } else { 1 });
         }
     }
 
     #[test]
     fn compact_turns_rows_into_csr_too() {
-        let mut g: Graph<BiEdgeWithId<()>> = Graph::new_2d(4);
-        for &(a, b) in &[(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)] {
-            g.add_edge(BiEdgeWithId::new(a, b));
+        let mut g: Graph<BiEdge<usize>> = Graph::new_2d(4);
+        for (i, &(a, b)) in [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)].iter().enumerate() {
+            g.add_edge(BiEdge::with_payload(a, b, i));
         }
         let before = snapshot(&g);
         g.compact();
         assert_eq!(snapshot(&g), before);
         assert_eq!(g.edge_count(), 5);
         assert_eq!(cursor_walk(&g, 0).len(), 3);
-        let mut f: Graph<FlowEdgeWithId<i64, ()>> = Graph::new_2d(3);
-        f.add_edge(FlowEdgeWithId::new(0, 1, 4));
-        f.add_edge(FlowEdgeWithId::new(1, 2, 2));
-        f.add_edge(FlowEdgeWithId::new(0, 2, 1));
+        let mut f: Graph<FlowEdge<i64, ()>> = Graph::new_2d(3);
+        f.add_edge(FlowEdge::new(0, 1, 4));
+        f.add_edge(FlowEdge::new(1, 2, 2));
+        f.add_edge(FlowEdge::new(0, 2, 1));
         f.compact();
         for v in 0..3 {
             for (cursor, e) in f.adj(v).iter_with_id() {

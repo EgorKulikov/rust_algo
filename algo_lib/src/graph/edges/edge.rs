@@ -1,27 +1,24 @@
-use crate::graph::edges::edge_id::{EdgeId, NoId, WithId};
 use crate::graph::edges::edge_trait::EdgeTrait;
 
 #[derive(Clone)]
-pub struct EdgeRaw<Id: EdgeId, P> {
+pub struct Edge<P> {
     to: u32,
-    id: Id,
     payload: P,
 }
 
-impl<Id: EdgeId> EdgeRaw<Id, ()> {
+impl Edge<()> {
     pub fn new(from: usize, to: usize) -> (usize, Self) {
         (
             from,
             Self {
                 to: to as u32,
-                id: Id::new(),
                 payload: (),
             },
         )
     }
 }
 
-impl<Id: EdgeId, P> EdgeRaw<Id, P> {
+impl<P> Edge<P> {
     pub fn with_payload(from: usize, to: usize, payload: P) -> (usize, Self) {
         (from, Self::with_payload_impl(to, payload))
     }
@@ -29,27 +26,18 @@ impl<Id: EdgeId, P> EdgeRaw<Id, P> {
     fn with_payload_impl(to: usize, payload: P) -> Self {
         Self {
             to: to as u32,
-            id: Id::new(),
             payload,
         }
     }
 }
 
-impl<Id: EdgeId, P: Clone> EdgeTrait for EdgeRaw<Id, P> {
+impl<P: Clone> EdgeTrait for Edge<P> {
     type Payload = P;
 
     const REVERSABLE: bool = false;
 
     fn to(&self) -> usize {
         self.to as usize
-    }
-
-    fn id(&self) -> usize {
-        self.id.id()
-    }
-
-    fn set_id(&mut self, id: usize) {
-        self.id.set_id(id);
     }
 
     fn reverse_id(&self) -> usize {
@@ -68,6 +56,3 @@ impl<Id: EdgeId, P: Clone> EdgeTrait for EdgeRaw<Id, P> {
         &self.payload
     }
 }
-
-pub type Edge<P> = EdgeRaw<NoId, P>;
-pub type EdgeWithId<P> = EdgeRaw<WithId, P>;

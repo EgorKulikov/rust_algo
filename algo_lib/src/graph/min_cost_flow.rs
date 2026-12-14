@@ -1,10 +1,9 @@
 use crate::collections::indexed_heap::IndexedHeap;
 use crate::collections::min_max::MinimMaxim;
-use crate::graph::edges::edge_id::EdgeId;
 use crate::graph::edges::edge_trait::EdgeTrait;
 use crate::graph::edges::flow_edge_trait::FlowEdgeTrait;
 use crate::graph::edges::weighted_edge_trait::WeightedEdgeTrait;
-use crate::graph::edges::weighted_flow_edge::WeightedFlowEdgeRaw;
+use crate::graph::edges::weighted_flow_edge::WeightedFlowEdge;
 use crate::graph::flow_graph::FlowGraph;
 use crate::graph::{CostAndFlow, Graph};
 use crate::numbers::num_traits::bit_ops::BitOps;
@@ -24,14 +23,12 @@ pub trait MinCostFlow<C> {
 macro_rules! min_cost_flow {
     ($($t: ty: $imp: ident)+) => {
         $(
-            fn $imp<Id, P: Clone + Default>(
-                or_graph: &mut Graph<WeightedFlowEdgeRaw<$t, $t, Id, P>>,
+            fn $imp<P: Clone + Default>(
+                or_graph: &mut Graph<WeightedFlowEdge<$t, $t, P>>,
                 source: usize,
                 sink: usize,
                 take_positive_cycles: bool,
             ) -> CostAndFlow<$t>
-            where
-                Id: EdgeId,
             {
                 type C = $t;
                 let inf = C::MAX >> 1;
@@ -53,7 +50,7 @@ macro_rules! min_cost_flow {
                             corresponding.push((
                                 i,
                                 j,
-                                graph.add_edge(WeightedFlowEdgeRaw::new(i, e.to(), e.weight(), 0)),
+                                graph.add_edge(WeightedFlowEdge::new(i, e.to(), e.weight(), 0)),
                             ));
                         }
                     }
@@ -63,7 +60,7 @@ macro_rules! min_cost_flow {
                     return CostAndFlow { cost: 0, flow: 0 };
                 }
                 let bits = max_capacity.highest_bit() + 1;
-                let back = graph.add_edge(WeightedFlowEdgeRaw::new(
+                let back = graph.add_edge(WeightedFlowEdge::new(
                     sink,
                     source,
                     if take_positive_cycles {
@@ -74,7 +71,7 @@ macro_rules! min_cost_flow {
                     0,
                 ));
                 for i in 0..n {
-                    graph.add_edge(WeightedFlowEdgeRaw::new(n, i, 0, 1));
+                    graph.add_edge(WeightedFlowEdge::new(n, i, 0, 1));
                 }
 
                 let mut dis = vec![0; n + 1];
@@ -82,11 +79,11 @@ macro_rules! min_cost_flow {
                 let mut pre = vec![(0usize, 0usize); n + 1];
                 let mut heap = IndexedHeap::new(n + 1);
 
-                let c = |from: usize, e: &WeightedFlowEdgeRaw<C, C, Id, ()>, p: &Vec<C>| -> C {
+                let c = |from: usize, e: &WeightedFlowEdge<C, C, ()>, p: &Vec<C>| -> C {
                     p[from] + e.weight() - p[e.to()]
                 };
 
-                let dijkstra = |graph: &mut Graph<WeightedFlowEdgeRaw<C, C, Id, ()>>,
+                let dijkstra = |graph: &mut Graph<WeightedFlowEdge<C, C, ()>>,
                                 dis: &mut Vec<C>,
                                 pre: &mut Vec<(usize, usize)>,
                                 heap: &mut IndexedHeap<C>,
@@ -114,7 +111,7 @@ macro_rules! min_cost_flow {
                 };
 
                 let mut add_one =
-                    |graph: &mut Graph<WeightedFlowEdgeRaw<C, C, Id, ()>>, from: usize, id: usize| {
+                    |graph: &mut Graph<WeightedFlowEdge<C, C, ()>>, from: usize, id: usize| {
                         if graph.edge_at(from, id as u32).capacity() > 0 {
                             *graph.edge_at_mut(from, id as u32).capacity_mut() += 1;
                             return;
@@ -192,9 +189,7 @@ macro_rules! min_cost_flow {
                 }
             }
 
-            impl<Id, P: Clone + Default> MinCostFlow<$t> for Graph<WeightedFlowEdgeRaw<$t, $t, Id, P>>
-            where
-                Id: EdgeId,
+            impl<P: Clone + Default> MinCostFlow<$t> for Graph<WeightedFlowEdge<$t, $t, P>>
             {
                 fn min_cost_flow(&mut self, source: usize, sink: usize) -> CostAndFlow<$t> {
                     self.compact();

@@ -7,8 +7,6 @@ pub trait EdgeTrait: Clone {
     const TRACKS_REVERSE: bool = false;
 
     fn to(&self) -> usize;
-    fn id(&self) -> usize;
-    fn set_id(&mut self, id: usize);
     #[doc(hidden)]
     fn reverse_id(&self) -> usize;
     #[doc(hidden)]

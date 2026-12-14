@@ -1,19 +1,17 @@
-use crate::graph::edges::edge_id::{EdgeId, NoId, WithId};
 use crate::graph::edges::edge_trait::EdgeTrait;
 use crate::graph::edges::flow_edge_trait::FlowEdgeTrait;
 use crate::graph::Graph;
 use crate::numbers::num_traits::algebra::AdditionMonoidWithSub;
 
 #[derive(Clone)]
-pub struct FlowEdgeRaw<C: AdditionMonoidWithSub + PartialOrd + Copy, Id: EdgeId, P> {
+pub struct FlowEdge<C: AdditionMonoidWithSub + PartialOrd + Copy, P> {
     to: u32,
     capacity: C,
     reverse_id: u32,
-    id: Id,
     payload: P,
 }
 
-impl<C: AdditionMonoidWithSub + PartialOrd + Copy, Id: EdgeId> FlowEdgeRaw<C, Id, ()> {
+impl<C: AdditionMonoidWithSub + PartialOrd + Copy> FlowEdge<C, ()> {
     pub fn new(from: usize, to: usize, c: C) -> (usize, Self) {
         (
             from,
@@ -21,14 +19,13 @@ impl<C: AdditionMonoidWithSub + PartialOrd + Copy, Id: EdgeId> FlowEdgeRaw<C, Id
                 to: to as u32,
                 capacity: c,
                 reverse_id: 0,
-                id: Id::new(),
                 payload: (),
             },
         )
     }
 }
 
-impl<C: AdditionMonoidWithSub + PartialOrd + Copy, Id: EdgeId, P> FlowEdgeRaw<C, Id, P> {
+impl<C: AdditionMonoidWithSub + PartialOrd + Copy, P> FlowEdge<C, P> {
     pub fn with_payload(from: usize, to: usize, c: C, payload: P) -> (usize, Self) {
         (from, Self::with_payload_impl(to, c, payload))
     }
@@ -38,14 +35,13 @@ impl<C: AdditionMonoidWithSub + PartialOrd + Copy, Id: EdgeId, P> FlowEdgeRaw<C,
             to: to as u32,
             capacity: c,
             reverse_id: 0,
-            id: Id::new(),
             payload,
         }
     }
 }
 
-impl<C: AdditionMonoidWithSub + PartialOrd + Copy, Id: EdgeId, P: Default + Clone> EdgeTrait
-    for FlowEdgeRaw<C, Id, P>
+impl<C: AdditionMonoidWithSub + PartialOrd + Copy, P: Default + Clone> EdgeTrait
+    for FlowEdge<C, P>
 {
     type Payload = P;
     const REVERSABLE: bool = true;
@@ -53,14 +49,6 @@ impl<C: AdditionMonoidWithSub + PartialOrd + Copy, Id: EdgeId, P: Default + Clon
 
     fn to(&self) -> usize {
         self.to as usize
-    }
-
-    fn id(&self) -> usize {
-        self.id.id()
-    }
-
-    fn set_id(&mut self, id: usize) {
-        self.id.set_id(id);
     }
 
     fn reverse_id(&self) -> usize {
@@ -80,8 +68,8 @@ impl<C: AdditionMonoidWithSub + PartialOrd + Copy, Id: EdgeId, P: Default + Clon
     }
 }
 
-impl<C: AdditionMonoidWithSub + PartialOrd + Copy, Id: EdgeId, P: Default + Clone> FlowEdgeTrait<C>
-    for FlowEdgeRaw<C, Id, P>
+impl<C: AdditionMonoidWithSub + PartialOrd + Copy, P: Default + Clone> FlowEdgeTrait<C>
+    for FlowEdge<C, P>
 {
     fn capacity(&self) -> C {
         self.capacity
@@ -95,6 +83,3 @@ impl<C: AdditionMonoidWithSub + PartialOrd + Copy, Id: EdgeId, P: Default + Clon
         graph.edge_at(self.to as usize, self.reverse_id).capacity
     }
 }
-
-pub type FlowEdge<C, P> = FlowEdgeRaw<C, NoId, P>;
-pub type FlowEdgeWithId<C, P> = FlowEdgeRaw<C, WithId, P>;

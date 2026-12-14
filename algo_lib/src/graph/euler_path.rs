@@ -1,21 +1,26 @@
 use crate::collections::bit_set::BitSet;
-use crate::graph::edges::bi_edge::BiEdgeWithId;
-use crate::graph::edges::edge_trait::EdgeTrait;
+use crate::collections::fx_hash_map::FxHashMap;
+use crate::graph::edges::edge_trait::BidirectionalEdgeTrait;
 use crate::graph::Graph;
 use crate::misc::extensions::option::OptionExt;
 
 pub trait EulerPath {
-    fn euler_path(&self) -> Option<Vec<usize>>;
+    /// The vertices of a walk that uses every edge exactly once, if there is one.
+    /// Compacts the graph (see `Graph::compact`).
+    fn euler_path(&mut self) -> Option<Vec<usize>>;
 }
 
-impl<P: Clone> EulerPath for Graph<BiEdgeWithId<P>> {
-    fn euler_path(&self) -> Option<Vec<usize>> {
+impl<E: BidirectionalEdgeTrait> EulerPath for Graph<E> {
+    fn euler_path(&mut self) -> Option<Vec<usize>> {
         if self.vertex_count() == 0 {
             return Some(Vec::new());
         }
+        // cursors are then global indices in `0..2 * edge_count()`
+        self.compact();
+        let n = self.vertex_count();
         let mut start = 0;
         let mut odd_count = 0;
-        for i in 0..self.vertex_count() {
+        for i in 0..n {
             if self.adj(i).len() % 2 == 1 {
                 odd_count += 1;
                 start = i;
@@ -27,28 +32,59 @@ impl<P: Clone> EulerPath for Graph<BiEdgeWithId<P>> {
         if odd_count == 0 {
             // A cycle has to start at a vertex that has edges; vertex 0 may
             // have none.
-            start = (0..self.vertex_count())
-                .find(|&v| self.adj(v).len() > 0)
-                .unwrap_or(0);
+            start = (0..n).find(|&v| !self.adj(v).is_empty()).unwrap_or(0);
         }
-        let mut removed = BitSet::new(self.edge_count());
-        // `id[v]` is the current edge id at vertex `v` (u32::MAX = exhausted).
-        let mut id: Vec<u32> = (0..self.vertex_count())
-            .map(|v| self.head_edge(v))
-            .collect();
+        // The two entries of an edge: an entry `v -> u` is paired with any entry
+        // `u -> v`, parallel edges being interchangeable; the entries of a loop
+        // are paired among themselves.
+        let total = 2 * self.edge_count();
+        let mut partner = vec![u32::MAX; total];
+        let mut waiting: FxHashMap<(u32, u32), Vec<u32>> = FxHashMap::default();
+        for v in 0..n {
+            let mut open_loop = u32::MAX;
+            for (cursor, e) in self.adj(v).iter_with_id() {
+                let u = e.to();
+                let cursor = cursor as u32;
+                if u == v {
+                    if open_loop == u32::MAX {
+                        open_loop = cursor;
+                    } else {
+                        partner[cursor as usize] = open_loop;
+                        partner[open_loop as usize] = cursor;
+                        open_loop = u32::MAX;
+                    }
+                } else if u > v {
+                    waiting
+                        .entry((v as u32, u as u32))
+                        .or_default()
+                        .push(cursor);
+                } else {
+                    let other = waiting
+                        .get_mut(&(u as u32, v as u32))
+                        .and_then(|list| list.pop())
+                        .expect("every entry u -> v has one v -> u");
+                    partner[cursor as usize] = other;
+                    partner[other as usize] = cursor;
+                }
+            }
+        }
+        let mut removed = BitSet::new(total);
+        // `id[v]` is the current cursor at vertex `v` (u32::MAX = exhausted).
+        let mut id: Vec<u32> = (0..n).map(|v| self.head_edge(v)).collect();
         let mut st = vec![start];
         let mut ans = Vec::with_capacity(self.edge_count() + 1);
         while let Some(&v) = st.last() {
-            while id[v] != u32::MAX && removed[self.edge_at(v, id[v]).id()] {
+            while id[v] != u32::MAX && removed[id[v] as usize] {
                 id[v] = self.step_edge(v, id[v]);
             }
             if id[v] == u32::MAX {
                 st.pop();
                 ans.push(v);
             } else {
-                let edge = self.edge_at(v, id[v]);
-                removed.set(edge.id());
-                st.push(edge.to());
+                let cursor = id[v];
+                removed.set(cursor as usize);
+                removed.set(partner[cursor as usize] as usize);
+                st.push(self.edge_at(v, cursor).to());
             }
         }
         let len = ans.len();
@@ -59,13 +95,13 @@ impl<P: Clone> EulerPath for Graph<BiEdgeWithId<P>> {
 #[cfg(test)]
 mod tests {
     use super::EulerPath;
-    use crate::graph::edges::bi_edge::BiEdgeWithId;
+    use crate::graph::edges::bi_edge::BiEdge;
     use crate::graph::Graph;
 
     fn path(n: usize, edges: &[(usize, usize)]) -> Option<Vec<usize>> {
-        let mut g: Graph<BiEdgeWithId<()>> = Graph::new_linked(n);
+        let mut g: Graph<BiEdge<()>> = Graph::new(n, edges.len());
         for &(a, b) in edges {
-            g.add_edge(BiEdgeWithId::new(a, b));
+            g.add_edge(BiEdge::new(a, b));
         }
         g.euler_path()
     }
@@ -102,6 +138,16 @@ mod tests {
         assert_eq!(path(4, &[(0, 1), (2, 3)]), None);
         assert_eq!(path(4, &[(0, 1), (0, 2), (0, 3)]), None);
         assert_eq!(path(3, &[]), Some(vec![0]));
+    }
+
+    #[test]
+    fn parallel_edges_and_loops() {
+        let edges = [(0, 1), (0, 1), (1, 2), (2, 2), (2, 0), (0, 1)];
+        let p = path(3, &edges).expect("two odd vertices");
+        assert_uses_every_edge_once(&edges, &p);
+        let edges = [(0, 1), (1, 0), (1, 1), (1, 1), (0, 0)];
+        let p = path(2, &edges).expect("all even");
+        assert_uses_every_edge_once(&edges, &p);
     }
 
     #[test]

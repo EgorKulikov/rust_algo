@@ -1,31 +1,28 @@
-use crate::graph::edges::edge_id::{EdgeId, NoId, WithId};
 use crate::graph::edges::edge_trait::EdgeTrait;
 use crate::graph::edges::weighted_edge_trait::WeightedEdgeTrait;
 use crate::numbers::num_traits::algebra::AdditionMonoidWithSub;
 
 #[derive(Clone)]
-pub struct WeightedEdgeRaw<W: AdditionMonoidWithSub + Copy, Id: EdgeId, P> {
+pub struct WeightedEdge<W: AdditionMonoidWithSub + Copy, P> {
     to: u32,
     weight: W,
-    id: Id,
     payload: P,
 }
 
-impl<W: AdditionMonoidWithSub + Copy, Id: EdgeId> WeightedEdgeRaw<W, Id, ()> {
+impl<W: AdditionMonoidWithSub + Copy> WeightedEdge<W, ()> {
     pub fn new(from: usize, to: usize, w: W) -> (usize, Self) {
         (
             from,
             Self {
                 to: to as u32,
                 weight: w,
-                id: Id::new(),
                 payload: (),
             },
         )
     }
 }
 
-impl<W: AdditionMonoidWithSub + Copy, Id: EdgeId, P> WeightedEdgeRaw<W, Id, P> {
+impl<W: AdditionMonoidWithSub + Copy, P> WeightedEdge<W, P> {
     pub fn with_payload(from: usize, to: usize, w: W, payload: P) -> (usize, Self) {
         (from, Self::with_payload_impl(to, w, payload))
     }
@@ -34,28 +31,17 @@ impl<W: AdditionMonoidWithSub + Copy, Id: EdgeId, P> WeightedEdgeRaw<W, Id, P> {
         Self {
             to: to as u32,
             weight: w,
-            id: Id::new(),
             payload,
         }
     }
 }
 
-impl<W: AdditionMonoidWithSub + Copy, Id: EdgeId, P: Clone> EdgeTrait
-    for WeightedEdgeRaw<W, Id, P>
-{
+impl<W: AdditionMonoidWithSub + Copy, P: Clone> EdgeTrait for WeightedEdge<W, P> {
     type Payload = P;
     const REVERSABLE: bool = false;
 
     fn to(&self) -> usize {
         self.to as usize
-    }
-
-    fn id(&self) -> usize {
-        self.id.id()
-    }
-
-    fn set_id(&mut self, id: usize) {
-        self.id.set_id(id);
     }
 
     fn reverse_id(&self) -> usize {
@@ -75,9 +61,7 @@ impl<W: AdditionMonoidWithSub + Copy, Id: EdgeId, P: Clone> EdgeTrait
     }
 }
 
-impl<W: AdditionMonoidWithSub + Copy, Id: EdgeId, P: Clone> WeightedEdgeTrait<W>
-    for WeightedEdgeRaw<W, Id, P>
-{
+impl<W: AdditionMonoidWithSub + Copy, P: Clone> WeightedEdgeTrait<W> for WeightedEdge<W, P> {
     fn weight(&self) -> W {
         self.weight
     }
@@ -86,6 +70,3 @@ impl<W: AdditionMonoidWithSub + Copy, Id: EdgeId, P: Clone> WeightedEdgeTrait<W>
         &mut self.weight
     }
 }
-
-pub type WeightedEdge<W, P> = WeightedEdgeRaw<W, NoId, P>;
-pub type WeightedEdgeWithId<W, P> = WeightedEdgeRaw<W, WithId, P>;
