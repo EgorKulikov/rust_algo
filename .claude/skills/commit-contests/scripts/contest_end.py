@@ -12,7 +12,8 @@ Prints one JSON object:
   {"status": "ended" | "running" | "unknown", "event", "resource", "start", "end",
    "commit_at": "<end + 5 min, UTC ISO>", "seconds_until_commit": N, "reason": "..."}
 For "DOJ - ..." names with no clist entry the doj.kr contest list and page are
-read instead (resource "doj.kr (contest page, not clist)").
+read instead (resource "doj.kr (contest page, not clist)"); for AtCoder names the
+atcoder.jp contest list/archive is read (resource "atcoder.jp (contest list, not clist)").
 "status" is "unknown" when no clist entry matches well enough or the API is not
 reachable; the caller decides what to do then.
 
@@ -214,6 +215,67 @@ def doj_lookup(name, name_tokens):
             "href": "https://doj.kr" + href}
 
 
+ATCODER_PAGES = ["https://atcoder.jp/contests/?lang=en", "https://atcoder.jp/contests/archive?lang=en"]
+
+
+def atcoder_lookup(name, name_tokens):
+    """Fallback for atcoder.jp rounds missing from clist (Weekday Contest Beta):
+    find the round in the current/upcoming list or the first archive page and
+    read its JST start and duration. Returns a clist-like dict or None."""
+    import html as html_mod
+
+    want = set(t for t in name_tokens if t != "atcoder")
+    if not want:
+        return None
+    # 1. the round's own page, when the slug follows from the name (awc0221, abc488, ...):
+    #    the archive list hides unrated Weekday rounds, the contest page never does
+    m = re.search(r"(weekday|beginner|regular|grand|heuristic) contest\s*(\d+)", name, re.I)
+    if m:
+        slug = {"weekday": "awc", "beginner": "abc", "regular": "arc", "grand": "agc", "heuristic": "ahc"}[m.group(1).lower()] + m.group(2)
+        req = urllib.request.Request(f"https://atcoder.jp/contests/{slug}?lang=en", headers=DOJ_UA)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                page = r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError:
+            page = ""
+        times = re.findall(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\+0900", page)
+        title = re.search(r"<title>(.*?)</title>", page, re.S)
+        if len(times) >= 2:
+            jst = dt.timezone(dt.timedelta(hours=9))
+            start = dt.datetime.strptime(times[0], "%Y-%m-%d %H:%M:%S").replace(tzinfo=jst)
+            end = dt.datetime.strptime(times[1], "%Y-%m-%d %H:%M:%S").replace(tzinfo=jst)
+            return {"event": html_mod.unescape(title.group(1).split(" - ")[0].strip()) if title else slug,
+                    "resource": "atcoder.jp (contest page, not clist)", "start": start.isoformat(),
+                    "end": end.isoformat(), "href": f"https://atcoder.jp/contests/{slug}"}
+    # 2. otherwise the current/upcoming list and the first archive page
+    best, best_overlap = None, 0.0
+    for url in ATCODER_PAGES:
+        req = urllib.request.Request(url, headers=DOJ_UA)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            page = r.read().decode("utf-8", "replace")
+        for row in re.findall(r"<tr>(.*?)</tr>", page, re.S):
+            t = re.search(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\+0900", row)
+            a = re.search(r'href="/contests/([^"/?]+)"[^>]*>(.*?)</a>', row, re.S)
+            d = re.search(r">\s*(\d{1,3}):(\d{2})\s*<", row)
+            if not (t and a and d):
+                continue
+            title = html_mod.unescape(re.sub(r"<[^>]+>", "", a.group(2))).strip()
+            have = set(tokens(title))
+            if not have:
+                continue
+            overlap = len(want & have) / len(want | have)
+            if overlap > best_overlap:
+                start = dt.datetime.strptime(t.group(1), "%Y-%m-%d %H:%M:%S").replace(
+                    tzinfo=dt.timezone(dt.timedelta(hours=9)))
+                end = start + dt.timedelta(hours=int(d.group(1)), minutes=int(d.group(2)))
+                best, best_overlap = {"event": title, "resource": "atcoder.jp (contest list, not clist)",
+                                      "start": start.isoformat(), "end": end.isoformat(),
+                                      "href": "https://atcoder.jp/contests/" + a.group(1)}, overlap
+        if best_overlap >= 0.99:
+            break
+    return best if best_overlap >= 0.6 else None
+
+
 def main():
     args = sys.argv[1:]
     from_json = None
@@ -268,11 +330,14 @@ def main():
                 best = c
     if best is None or best_score < 0.5:
         fallback = None
-        if "doj" in name_tokens:
-            try:
-                fallback = doj_lookup(name, name_tokens)
-            except Exception as e:  # network or parsing trouble: stay "unknown"
-                fail(f"no matching contest on clist and doj.kr lookup failed: {e}", candidates=len(contests))
+        site = {"doj": doj_lookup, "atcoder": atcoder_lookup}
+        for key, lookup in site.items():
+            if key in name_tokens:
+                try:
+                    fallback = lookup(name, name_tokens)
+                except Exception as e:  # network or parsing trouble: stay "unknown"
+                    fail(f"no matching contest on clist and the judge-site lookup failed: {e}", candidates=len(contests))
+                break
         if fallback is None:
             fail("no matching contest on clist", candidates=len(contests), best=(best or {}).get("event"), score=round(best_score, 2))
         best, best_score = fallback, 1.0

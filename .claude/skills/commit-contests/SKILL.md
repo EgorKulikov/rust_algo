@@ -120,8 +120,11 @@ archive/2026/05/2026.05.18 - Educational Codeforces Round 190 (Rated for Div. 2)
    - `"status": "unknown"` means the end time is **not verified**, not that
      the contest is over. Commit anyway only when the judge runs short
      rounds that are certainly over by the time the archive step happens
-     (AtCoder Weekday Contest (Beta), the AtCoder/Codeforces rounds that
-     merely failed to match) and say so in the report with the `reason`.
+     (Codeforces rounds that merely failed to match) and say so in the
+     report with the `reason`. AtCoder Weekday Contest (Beta) rounds run
+     20:00–21:00 JST (11:00–12:00 UTC) and have been archived while still
+     running, so they are not "certainly over": the script reads their
+     schedule from atcoder.jp when clist has no entry.
      For judges that run long windowed or open contests (DOJ, Eolymp
      Basecamp, Kattis-style open contests, anything called "Open Contest"
      or "Day N"), do **not** commit: the script already falls back to the
@@ -189,9 +192,10 @@ archive/2026/05/2026.05.18 - Educational Codeforces Round 190 (Rated for Div. 2)
 - Known coverage (2026-12): Codeforces, CodeChef, AtCoder ABC/ARC/AGC/AHC,
   Universal Cup, Eolymp Basecamp, SamCoding, Repovive, Advent of Code
   (listed per day) and the regular DOJ Beginner/Starter/Grand contests are
-  on clist; AtCoder Weekday Contest (Beta) rounds are not and come back
-  `unknown`, which is fine since they are over long before the archive
-  step. DOJ's smaller contests (school exams, "Open Contest" mirrors, often
+  on clist; AtCoder Weekday Contest (Beta) rounds are not, so for AtCoder
+  names the script reads the round's JST start and duration from the
+  atcoder.jp contest list or archive page (resource `atcoder.jp (contest
+  list, not clist)`). DOJ's smaller contests (school exams, "Open Contest" mirrors, often
   windowed over a week) are not on clist: for `DOJ - ...` names the script
   reads the contest's start/end from doj.kr itself and reports resource
   `doj.kr (contest page, not clist)`.
