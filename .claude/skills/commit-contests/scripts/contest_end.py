@@ -11,6 +11,8 @@ under ~/.cache/commit-contests, and 429 (10 requests per minute) is retried.
 Prints one JSON object:
   {"status": "ended" | "running" | "unknown", "event", "resource", "start", "end",
    "commit_at": "<end + 5 min, UTC ISO>", "seconds_until_commit": N, "reason": "..."}
+For "DOJ - ..." names with no clist entry the doj.kr contest list and page are
+read instead (resource "doj.kr (contest page, not clist)").
 "status" is "unknown" when no clist entry matches well enough or the API is not
 reachable; the caller decides what to do then.
 
@@ -172,6 +174,46 @@ def parse_time(s):
     return t.astimezone(dt.timezone.utc)
 
 
+DOJ_LIST = "https://doj.kr/en/contests"
+DOJ_UA = {"User-Agent": "Mozilla/5.0"}
+
+
+def doj_lookup(name, name_tokens):
+    """Fallback for doj.kr, whose smaller (windowed, school) contests are not on clist:
+    find the contest by name on the DOJ contest list and read the ISO start/end
+    timestamps embedded in its page. Returns a clist-like dict or None."""
+    import html as html_mod
+
+    def get_page(url):
+        req = urllib.request.Request(url, headers=DOJ_UA)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.read().decode("utf-8", "replace")
+
+    want = set(t for t in name_tokens if t != "doj")
+    if not want:
+        return None
+    page = get_page(DOJ_LIST)
+    best, best_overlap = None, 0.0
+    for m in re.finditer(r'<a[^>]+href="(/en/contests/[^"]+)"[^>]*>(.*?)</a>', page, re.S):
+        title = html_mod.unescape(re.sub(r"<[^>]+>", "", m.group(2))).strip()
+        have = set(tokens(title))
+        if not have:
+            continue
+        overlap = len(want & have) / len(want | have)
+        if overlap > best_overlap:
+            best, best_overlap = (m.group(1), title), overlap
+    if best is None or best_overlap < 0.6:
+        return None
+    href, title = best
+    page = get_page("https://doj.kr" + href)
+    # contest boundaries are whole minutes; other stamps on the page (creation times) are not
+    stamps = sorted(set(re.findall(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00(?:\.0+)?Z", page)))
+    if len(stamps) < 2:
+        return None
+    return {"event": title, "resource": "doj.kr (contest page, not clist)", "start": stamps[0], "end": stamps[-1],
+            "href": "https://doj.kr" + href}
+
+
 def main():
     args = sys.argv[1:]
     from_json = None
@@ -225,7 +267,15 @@ def main():
             ):
                 best = c
     if best is None or best_score < 0.5:
-        fail("no matching contest on clist", candidates=len(contests), best=(best or {}).get("event"), score=round(best_score, 2))
+        fallback = None
+        if "doj" in name_tokens:
+            try:
+                fallback = doj_lookup(name, name_tokens)
+            except Exception as e:  # network or parsing trouble: stay "unknown"
+                fail(f"no matching contest on clist and doj.kr lookup failed: {e}", candidates=len(contests))
+        if fallback is None:
+            fail("no matching contest on clist", candidates=len(contests), best=(best or {}).get("event"), score=round(best_score, 2))
+        best, best_score = fallback, 1.0
     end = parse_time(best["end"])
     commit_at = end + GRACE
     res = best.get("resource")

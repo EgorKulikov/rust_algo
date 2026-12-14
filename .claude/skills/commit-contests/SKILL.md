@@ -112,15 +112,24 @@ archive/2026/05/2026.05.18 - Educational Codeforces Round 190 (Rated for Div. 2)
    ```bash
    python3 .claude/skills/commit-contests/scripts/contest_end.py "<date> - <name>"
    ```
-   - `"status": "ended"` (or `"unknown"`) → stage in place and commit with
-     `(contest) <name>`:
+   - `"status": "ended"` → stage in place and commit with `(contest) <name>`:
      ```bash
      git add "archive/YYYY/MM/<date> - <name>/"
      git commit -m "(contest) <name>" --quiet
      ```
-     For `unknown`, still commit (the user runs this after contests), but
-     say so in the report with the `reason` (no clist entry for that judge,
-     or missing credentials with the instructions above).
+   - `"status": "unknown"` means the end time is **not verified**, not that
+     the contest is over. Commit anyway only when the judge runs short
+     rounds that are certainly over by the time the archive step happens
+     (AtCoder Weekday Contest (Beta), the AtCoder/Codeforces rounds that
+     merely failed to match) and say so in the report with the `reason`.
+     For judges that run long windowed or open contests (DOJ, Eolymp
+     Basecamp, Kattis-style open contests, anything called "Open Contest"
+     or "Day N"), do **not** commit: the script already falls back to the
+     judge's own site for `DOJ - ...` names; if that also fails, look the
+     contest up on the judge's site yourself or ask the user. Publishing a
+     running contest is the one outcome this skill exists to prevent (it
+     happened once on 2026-12-14 with a windowed DOJ contest and had to be
+     force-pushed away).
    - `"status": "running"` → do **not** commit it now. Schedule it:
      ```bash
      sh .claude/skills/commit-contests/scripts/schedule_commit.sh "<commit_at>" "archive/YYYY/MM/<date> - <name>/" "(contest) <name>"
@@ -178,7 +187,11 @@ archive/2026/05/2026.05.18 - Educational Codeforces Round 190 (Rated for Div. 2)
   pages. `contest_end.py --list [host] "<dir name>"` prints the candidates
   in the window when a match looks wrong.
 - Known coverage (2026-12): Codeforces, CodeChef, AtCoder ABC/ARC/AGC/AHC,
-  Universal Cup, Eolymp Basecamp, SamCoding, Repovive and Advent of Code
-  (listed per day) are on clist; AtCoder Weekday Contest (Beta) rounds are
-  not and come back `unknown`, which is fine since they are over long before
-  the archive step.
+  Universal Cup, Eolymp Basecamp, SamCoding, Repovive, Advent of Code
+  (listed per day) and the regular DOJ Beginner/Starter/Grand contests are
+  on clist; AtCoder Weekday Contest (Beta) rounds are not and come back
+  `unknown`, which is fine since they are over long before the archive
+  step. DOJ's smaller contests (school exams, "Open Contest" mirrors, often
+  windowed over a week) are not on clist: for `DOJ - ...` names the script
+  reads the contest's start/end from doj.kr itself and reports resource
+  `doj.kr (contest page, not clist)`.
