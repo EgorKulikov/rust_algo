@@ -53,13 +53,18 @@ pub struct Output<'s> {
 
 impl<'s> Output<'s> {
     pub fn buf(buf: &'s mut Vec<u8>) -> Self {
-        Self::new(OutputDest::Buf(buf))
+        Self::new(OutputDest::Buf(buf), Self::DEFAULT_BUF_SIZE)
     }
 
-    fn new(output: OutputDest<'s>) -> Self {
+    #[cfg(test)]
+    pub(crate) fn buf_with_buf_size(buf: &'s mut Vec<u8>, buf_size: usize) -> Self {
+        Self::new(OutputDest::Buf(buf), buf_size)
+    }
+
+    fn new(output: OutputDest<'s>, buf_size: usize) -> Self {
         Self {
             output,
-            buf: vec![0; Self::DEFAULT_BUF_SIZE],
+            buf: vec![0; buf_size],
             at: 0,
             bool_output: BoolOutput::YesNoCaps,
             precision: None,
@@ -70,20 +75,44 @@ impl<'s> Output<'s> {
 
 impl Output<'static> {
     pub fn stdout() -> Self {
-        Self::new(OutputDest::Stdout(std::io::stdout().lock()))
+        Self::new(
+            OutputDest::Stdout(std::io::stdout().lock()),
+            Self::DEFAULT_BUF_SIZE,
+        )
+    }
+
+    /// The standard output through a buffer of [`Output::SMALL_BUF_SIZE`] bytes instead of the
+    /// 64 KiB of [`Output::stdout`]: for the short-lived programs of a stress run (a generator, a
+    /// brute solution, a checker), whose output is small and which are started over and over.
+    pub fn stdout_small() -> Self {
+        Self::new(
+            OutputDest::Stdout(std::io::stdout().lock()),
+            Self::SMALL_BUF_SIZE,
+        )
     }
 
     pub fn file(file: File) -> Self {
-        Self::new(OutputDest::File(file))
+        Self::new(OutputDest::File(file), Self::DEFAULT_BUF_SIZE)
+    }
+
+    /// A file through a buffer of [`Output::SMALL_BUF_SIZE`] bytes, see [`Output::stdout_small`]:
+    /// for a program a stress run asks for one small test after another, each a file of its own.
+    pub fn file_small(file: File) -> Self {
+        Self::new(OutputDest::File(file), Self::SMALL_BUF_SIZE)
     }
 
     pub fn delegate(delegate: impl Write + 'static) -> Self {
-        Self::new(OutputDest::Delegate(Box::new(delegate)))
+        Self::new(
+            OutputDest::Delegate(Box::new(delegate)),
+            Self::DEFAULT_BUF_SIZE,
+        )
     }
 }
 
 impl Output<'_> {
     const DEFAULT_BUF_SIZE: usize = 1 << 16;
+    /// Bytes of the buffer of [`Output::stdout_small`].
+    pub const SMALL_BUF_SIZE: usize = 1 << 12;
 
     pub fn flush(&mut self) {
         if self.at != 0 {

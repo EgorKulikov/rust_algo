@@ -39,6 +39,8 @@ macro_rules! read_impl {
 
 impl Input {
     const DEFAULT_BUF_SIZE: usize = 1 << 21;
+    /// Bytes of the buffer of [`Input::stdin_small`].
+    pub const SMALL_BUF_SIZE: usize = 1 << 12;
     /// Zero bytes kept after the readable part of `buf`, so the 8-byte
     /// SWAR loads in integer parsing never run off the allocation.
     const SLACK: usize = 64;
@@ -57,21 +59,45 @@ impl Input {
     }
 
     pub fn stdin() -> Self {
-        Self::new(InputSource::Stdin(std::io::stdin()))
+        Self::new(InputSource::Stdin(std::io::stdin()), Self::DEFAULT_BUF_SIZE)
+    }
+
+    /// The standard input through a buffer of [`Input::SMALL_BUF_SIZE`] bytes instead of the 2 MiB
+    /// of [`Input::stdin`]: for the short-lived programs of a stress run (a brute solution, a
+    /// checker), whose tests are small and which are started over and over.
+    pub fn stdin_small() -> Self {
+        Self::new(InputSource::Stdin(std::io::stdin()), Self::SMALL_BUF_SIZE)
     }
 
     pub fn file(file: File) -> Self {
-        Self::new(InputSource::File(file))
+        Self::new(InputSource::File(file), Self::DEFAULT_BUF_SIZE)
+    }
+
+    /// A file through a buffer of [`Input::SMALL_BUF_SIZE`] bytes, see [`Input::stdin_small`]: for
+    /// a program a stress run asks for one small test after another, each a file of its own.
+    pub fn file_small(file: File) -> Self {
+        Self::new(InputSource::File(file), Self::SMALL_BUF_SIZE)
     }
 
     pub fn delegate(reader: impl Read + Send + 'static) -> Self {
-        Self::new(InputSource::Delegate(Box::new(reader)))
+        Self::new(
+            InputSource::Delegate(Box::new(reader)),
+            Self::DEFAULT_BUF_SIZE,
+        )
     }
 
-    fn new(input: InputSource) -> Self {
+    #[cfg(test)]
+    pub(crate) fn delegate_with_buf_size(
+        reader: impl Read + Send + 'static,
+        buf_size: usize,
+    ) -> Self {
+        Self::new(InputSource::Delegate(Box::new(reader)), buf_size)
+    }
+
+    fn new(input: InputSource, buf_size: usize) -> Self {
         Self {
             input,
-            buf: vec![0; Self::DEFAULT_BUF_SIZE + Self::SLACK],
+            buf: vec![0; buf_size + Self::SLACK],
             at: 0,
             buf_read: 0,
             eol: true,

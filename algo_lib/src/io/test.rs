@@ -20,14 +20,23 @@ impl Read for Trickle {
     }
 }
 
+/// The same data through every kind of buffering: a slice, the default buffer fed in chunks of
+/// different sizes, and the small buffer of `stdin_small` fed in chunks and all at once.
 fn inputs(data: &[u8]) -> Vec<Input> {
+    let trickle = |chunk: usize| Trickle {
+        data: data.to_vec(),
+        at: 0,
+        chunk,
+    };
     let mut res = vec![Input::slice(data)];
     for chunk in [1, 3, 7, 8, 9, 64, 1 << 20] {
-        res.push(Input::delegate(Trickle {
-            data: data.to_vec(),
-            at: 0,
-            chunk,
-        }));
+        res.push(Input::delegate(trickle(chunk)));
+    }
+    for chunk in [7, 1 << 20] {
+        res.push(Input::delegate_with_buf_size(
+            trickle(chunk),
+            Input::SMALL_BUF_SIZE,
+        ));
     }
     res
 }
@@ -151,18 +160,128 @@ fn large_input_across_buffers() {
         text += &v.to_string();
         text += if i % 7 == 6 { "\n" } else { " " };
     }
+    let trickle = |chunk: usize| Trickle {
+        data: text.clone().into_bytes(),
+        at: 0,
+        chunk,
+    };
     for mut input in [
         Input::slice(text.as_bytes()),
-        Input::delegate(Trickle {
-            data: text.clone().into_bytes(),
-            at: 0,
-            chunk: 65536,
-        }),
+        Input::delegate(trickle(65536)),
+        // numbers straddle the end of the small buffer thousands of times
+        Input::delegate_with_buf_size(trickle(65536), Input::SMALL_BUF_SIZE),
+        Input::delegate_with_buf_size(trickle(1000), Input::SMALL_BUF_SIZE),
     ] {
         let got = input.read_long_vec(n);
         assert_eq!(got, vals);
         assert!(input.is_empty());
     }
+}
+
+#[test]
+fn small_buffer_reads_tokens_longer_than_itself() {
+    let long: String = (0..3 * Input::SMALL_BUF_SIZE)
+        .map(|i| (b'a' + (i % 26) as u8) as char)
+        .collect();
+    let text = format!(
+        "{long} 12 -7\r\n{long}{long}\nx {}\n\r\nlast line {}",
+        i128::MIN,
+        u64::MAX
+    );
+    for mut input in inputs(text.as_bytes()) {
+        assert_eq!(input.read_str().as_slice(), long.as_bytes());
+        assert_eq!(input.read_int(), 12);
+        assert_eq!(input.read_int(), -7);
+        assert!(input.is_eol());
+        assert_eq!(
+            input.read_str().as_slice(),
+            format!("{long}{long}").as_bytes()
+        );
+        assert_eq!(input.read_char(), b'x');
+        assert_eq!(input.read_i128(), i128::MIN);
+        assert_eq!(input.read_line().as_slice(), b"");
+        assert_eq!(
+            input.read_line().as_slice(),
+            format!("last line {}", u64::MAX).as_bytes()
+        );
+        assert!(input.is_exhausted());
+    }
+}
+
+#[test]
+fn small_file_buffers_round_trip() {
+    let path = std::env::temp_dir().join(format!(
+        "algo_lib_small_file_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let n = 20_000;
+    let vals: Vec<i64> = (0..n)
+        .map(|i| (i as i64 - n as i64 / 2) * 1_000_003)
+        .collect();
+    let long: String = (0..2 * Output::SMALL_BUF_SIZE)
+        .map(|i| (b'a' + (i % 26) as u8) as char)
+        .collect();
+    {
+        let mut out = Output::file_small(std::fs::File::create(&path).unwrap());
+        out.print_line(long.as_str());
+        out.print_line(vals.len());
+        out.print_line_iter(vals.iter());
+        out.flush();
+    }
+    let mut input = Input::file_small(std::fs::File::open(&path).unwrap());
+    assert_eq!(input.read_str().as_slice(), long.as_bytes());
+    let count = input.read_size();
+    let got: Vec<i64> = input.read_vec(count);
+    assert_eq!(got, vals);
+    assert!(input.is_empty());
+    drop(input);
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn small_output_buffer_prints_the_same() {
+    let n = 50_000;
+    let mut rng = Random::new_with_seed(11);
+    let vals: Vec<i64> = (0..n)
+        .map(|_| rng.gen_u128() as i64 >> rng.gen_range(0..64u32))
+        .collect();
+    let long: String = (0..5 * Output::SMALL_BUF_SIZE)
+        .map(|i| (b'A' + (i % 26) as u8) as char)
+        .collect();
+    let print = |out: &mut Output| {
+        out.print_line(long.as_str());
+        for &v in &vals {
+            out.print_line((v, v as u32, v as i128 * v as i128));
+        }
+        out.print_line_iter(vals.iter());
+        out.print_line(long.as_str());
+        out.print("tail");
+        out.flush();
+    };
+    let mut big = Vec::new();
+    let mut small = Vec::new();
+    print(&mut Output::buf(&mut big));
+    print(&mut Output::buf_with_buf_size(
+        &mut small,
+        Output::SMALL_BUF_SIZE,
+    ));
+    assert_eq!(big.len(), small.len());
+    assert!(big == small);
+    let mut expected = format!("{long}\n");
+    for &v in &vals {
+        expected += &format!("{v} {} {}\n", v as u32, v as i128 * v as i128);
+    }
+    expected += &vals
+        .iter()
+        .map(|v| v.to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    expected += &format!("\n{long}\ntail");
+    assert_eq!(String::from_utf8(small).unwrap(), expected);
 }
 
 fn written<T: crate::io::output::Writable>(v: T) -> String {
