@@ -116,6 +116,26 @@ impl BitSet {
         self.data.iter().map(|x| x.count_ones() as usize).sum()
     }
 
+    pub fn and_count_ones(&self, other: &Self) -> usize {
+        assert_eq!(self.len(), other.len());
+        self.data
+            .iter()
+            .zip(other.data.iter())
+            .map(|(x, y)| x & y)
+            .map(|x| x.count_ones() as usize)
+            .sum()
+    }
+
+    pub fn or_count_ones(&self, other: &Self) -> usize {
+        assert_eq!(self.len(), other.len());
+        self.data
+            .iter()
+            .zip(other.data.iter())
+            .map(|(x, y)| x | y)
+            .map(|x| x.count_ones() as usize)
+            .sum()
+    }
+
     /// The `len` bits starting at `from`, bit `from` lowest; `len` is at most 64.
     pub fn slice(&self, from: usize, len: usize) -> u64 {
         assert!(from + len <= self.len);
@@ -488,5 +508,31 @@ mod test {
         assert_eq!(bs.slice(63, 64), 0b11);
         assert_eq!(bs.slice(1, 64), (1u64 << 62) | (1u64 << 63));
         assert_eq!(bs.slice(64, 64), 1);
+    }
+
+    #[test]
+    fn and_or_count_ones() {
+        let n = 150;
+        let mut a = BitSet::new(n);
+        let mut b = BitSet::new(n);
+        for i in (0..n).step_by(3) {
+            a.set(i);
+        }
+        for i in (0..n).step_by(5) {
+            b.set(i);
+        }
+        let both = (0..n).filter(|i| i % 3 == 0 && i % 5 == 0).count();
+        let either = (0..n).filter(|i| i % 3 == 0 || i % 5 == 0).count();
+        assert_eq!(a.and_count_ones(&b), both);
+        assert_eq!(b.and_count_ones(&a), both);
+        assert_eq!(a.or_count_ones(&b), either);
+        assert_eq!(a.and_count_ones(&a), a.count_ones());
+        assert_eq!(a.or_count_ones(&a), a.count_ones());
+        // bits past the length of a filled set must not be counted
+        let mut full = BitSet::new(n);
+        full.fill(true);
+        assert_eq!(full.and_count_ones(&full), n);
+        assert_eq!(full.or_count_ones(&a), n);
+        assert_eq!(BitSet::new(0).or_count_ones(&BitSet::new(0)), 0);
     }
 }
