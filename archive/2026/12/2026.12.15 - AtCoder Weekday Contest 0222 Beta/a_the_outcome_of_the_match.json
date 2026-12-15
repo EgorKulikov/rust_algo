@@ -1,0 +1,46 @@
+{
+  "name": "A - The Outcome of the Match",
+  "group": "AtCoder - AtCoder Weekday Contest 0222 Beta",
+  "url": "https://atcoder.jp/contests/awc0222/tasks/awc0222_a",
+  "interactive": false,
+  "timeLimit": 2000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "3\n1 2 1\n",
+      "output": "Takahashi\n"
+    },
+    {
+      "name": "2",
+      "input": "4\n2 2 1 2\n",
+      "output": "Aoki\n"
+    },
+    {
+      "name": "3",
+      "input": "1\n1\n",
+      "output": "Takahashi\n"
+    },
+    {
+      "name": "4",
+      "input": "20\n2 1 2 2 1 1 1 1 2 1 1 2 2 2 1 1 2 1 1 2\n",
+      "output": "Takahashi\n"
+    },
+    {
+      "name": "5",
+      "input": "6\n2 1 1 1 1 1\n",
+      "output": "Takahashi\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-15"
+}
