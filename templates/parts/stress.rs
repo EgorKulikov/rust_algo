@@ -14,8 +14,6 @@ fn main() {
         .map_or(1, |number| number.parse().unwrap());
     let mut r = Random::new_with_seed(number);
     let mut out = Output::stdout();
-    // let n = random.gen_range(1..=10);
-    // out.print_line(n);
 
     out.flush();
 }

@@ -21,8 +21,6 @@ fn main() {
     let number: u64 = number.parse().unwrap();
     // the same test every time
     let mut r = Random::new_with_seed(239 + number);
-    // let n = random.gen_range(1..=10);
-    // out.print_line(n);
 
     out.flush();
 }
