@@ -1,0 +1,31 @@
+{
+  "name": "Five Setters",
+  "group": "CodeChef - Starters 269(Rated till 6 Star)",
+  "url": "https://www.codechef.com/START269A/problems/FIVESETS",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "3 13\n",
+      "output": "1\n"
+    },
+    {
+      "name": "2",
+      "input": "4 14\n",
+      "output": "0\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-16"
+}

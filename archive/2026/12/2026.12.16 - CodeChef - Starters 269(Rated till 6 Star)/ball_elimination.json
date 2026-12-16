@@ -1,0 +1,26 @@
+{
+  "name": "Ball Elimination",
+  "group": "CodeChef - Starters 269(Rated till 6 Star)",
+  "url": "https://www.codechef.com/START269A/problems/BALLELIM",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "4\n5\n3 8 2 6 4\nRBRRB\n4\n7 1 9 2\nRBBR\n6\n5 1 7 3 2 9\nBRBBRB\n5\n1000000000 1000000000 1 1000000000 1000000000\nRRBRR\n",
+      "output": "3\n0\n16\n3000000000\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-16"
+}
