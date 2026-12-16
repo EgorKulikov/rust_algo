@@ -1,3 +1,4 @@
+pub mod collect;
 pub mod cur_next;
 pub mod interleave;
 pub mod iter_copied;
