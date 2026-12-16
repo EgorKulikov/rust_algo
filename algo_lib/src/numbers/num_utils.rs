@@ -1,7 +1,6 @@
 use crate::numbers::num_traits::algebra::{
     AdditionMonoid, IntegerSemiRingWithSub, MultiplicationMonoid,
 };
-use std::convert::TryFrom;
 
 pub fn factorials<T: MultiplicationMonoid + Copy + TryFrom<usize>>(len: usize) -> Vec<T> {
     let mut res = Vec::new();

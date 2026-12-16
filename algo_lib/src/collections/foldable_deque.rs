@@ -69,7 +69,7 @@ impl<T: Clone, F: Fn(&T, &T) -> T> FoldableDeque<T, F> {
     pub fn pop_front(&mut self) -> Option<T> {
         if self.front.is_empty() {
             let all = self.drain_in_order();
-            let half = (all.len() + 1) / 2;
+            let half = all.len().div_ceil(2);
             self.rebalance(all, half);
         }
         self.front.pop().map(|(v, _)| v)

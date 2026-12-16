@@ -38,7 +38,7 @@ impl<T: Copy + Ord> Rmq<T> {
             }
             stack.push(i);
         }
-        let blocks = (n + 63) / 64;
+        let blocks = n.div_ceil(64);
         let mut table = Vec::new();
         if blocks > 0 {
             let first: Vec<u32> = (0..blocks)

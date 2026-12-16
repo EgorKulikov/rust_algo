@@ -8,7 +8,6 @@
 // except according to those terms.
 
 use crate::misc::lazy_lock::LazyLock;
-use std::convert::TryInto;
 use std::time::SystemTime;
 use std::{
     collections::{HashMap, HashSet},

@@ -552,7 +552,7 @@ impl<E: EdgeTrait> Graph<E> {
     /// Iterator over `(from, &edge)` pairs covering every stored edge entry
     /// (i.e. both directions of an undirected edge are yielded).
     pub fn edges(&self) -> impl Iterator<Item = (usize, &E)> + '_ {
-        (0..self.vertex_count()).flat_map(move |v| self.adj(v).iter().map(move |e| (v, e)))
+        (0..self.vertex_count()).flat_map(|v| self.adj(v).iter().map(move |e| (v, e)))
     }
 
     /// Adjacency view for vertex `v`.

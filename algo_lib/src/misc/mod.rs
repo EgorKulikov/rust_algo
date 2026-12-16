@@ -10,7 +10,6 @@ pub mod lazy_lock;
 pub mod maybe;
 pub mod memo;
 pub mod mo;
-pub mod once_lock;
 pub mod owned_cell;
 pub mod random;
 pub mod recursive_function;

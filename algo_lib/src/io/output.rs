@@ -1,5 +1,4 @@
 use std::cmp::Reverse;
-use std::convert::TryFrom;
 use std::fs::File;
 use std::io::{StdoutLock, Write};
 

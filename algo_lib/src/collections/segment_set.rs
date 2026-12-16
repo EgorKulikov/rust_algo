@@ -2,7 +2,6 @@
 //! half-open segments `(a, b)` meaning `a..b`. Union merges overlapping and
 //! adjacent segments, so `(a, b)` and `(b, c)` become `(a, c)`.
 
-use std::iter::FromIterator;
 use std::iter::Sum;
 use std::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, Deref, Sub};
 

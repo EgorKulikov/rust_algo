@@ -7,7 +7,6 @@ use crate::numbers::num_traits::primitive::Primitive;
 use crate::numbers::num_traits::sign::IsSigned;
 use crate::string::str::StrReader;
 use std::cmp::Ordering;
-use std::convert::{TryFrom, TryInto};
 use std::fmt::{Debug, Display, Formatter};
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Rem, RemAssign, Sub, SubAssign};
 
@@ -179,9 +178,7 @@ impl UBigInt {
 impl From<&[u8]> for UBigInt {
     fn from(value: &[u8]) -> Self {
         let mut at = value.len();
-        // 1.73
-        #[allow(clippy::manual_div_ceil)]
-        let mut res = Vec::with_capacity((at + DIGITS - 1) / DIGITS);
+        let mut res = Vec::with_capacity(at.div_ceil(DIGITS));
         while at > 0 {
             let mut cur = 0;
             let start = at.saturating_sub(DIGITS);
