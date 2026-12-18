@@ -2,6 +2,69 @@ use crate::numbers::num_traits::algebra::{
     IntegerMultiplicationMonoid, IntegerSemiRingWithSub, Zero,
 };
 use std::mem::swap;
+use std::ops::Rem;
+
+/// Greatest common divisor, with the algorithm chosen per type: binary (shifts
+/// and subtractions) for the primitives and `FixedInt`, Euclid for the big
+/// integers. Every integer ring has it, see `IntegerMultiplicationMonoid`.
+///
+/// The result is non-negative for the primitives and `FixedInt` (except when
+/// it is the minimal value itself, which has no positive counterpart); the
+/// big integers keep the sign Euclid's algorithm leaves.
+pub trait Gcd: Sized {
+    fn gcd(self, other: Self) -> Self;
+}
+
+/// Euclid's algorithm, for types without a faster `Gcd`.
+pub fn euclid_gcd<T: Clone + Zero + PartialEq + Rem<Output = T>>(mut a: T, mut b: T) -> T {
+    while b != T::zero() {
+        let r = a % b.clone();
+        a = b;
+        b = r;
+    }
+    a
+}
+
+macro_rules! unsigned_gcd {
+    ($($t: ty)+) => {$(
+        impl Gcd for $t {
+            fn gcd(mut self, mut other: Self) -> Self {
+                if self == 0 {
+                    return other;
+                }
+                if other == 0 {
+                    return self;
+                }
+                let shift = (self | other).trailing_zeros();
+                self >>= self.trailing_zeros();
+                loop {
+                    other >>= other.trailing_zeros();
+                    if self > other {
+                        swap(&mut self, &mut other);
+                    }
+                    other -= self;
+                    if other == 0 {
+                        return self << shift;
+                    }
+                }
+            }
+        }
+    )+};
+}
+
+unsigned_gcd!(u8 u16 u32 u64 u128 usize);
+
+macro_rules! signed_gcd {
+    ($($t: ty)+) => {$(
+        impl Gcd for $t {
+            fn gcd(self, other: Self) -> Self {
+                self.unsigned_abs().gcd(other.unsigned_abs()) as $t
+            }
+        }
+    )+};
+}
+
+signed_gcd!(i8 i16 i32 i64 i128 isize);
 
 pub fn extended_gcd<T: IntegerSemiRingWithSub + Copy>(a: T, b: T) -> (T, T, T) {
     if a == T::zero() {
@@ -13,12 +76,8 @@ pub fn extended_gcd<T: IntegerSemiRingWithSub + Copy>(a: T, b: T) -> (T, T, T) {
     }
 }
 
-pub fn gcd<T: Copy + Zero + IntegerMultiplicationMonoid>(mut a: T, mut b: T) -> T {
-    while b != T::zero() {
-        a %= b;
-        swap(&mut a, &mut b);
-    }
-    a
+pub fn gcd<T: Gcd>(a: T, b: T) -> T {
+    a.gcd(b)
 }
 
 pub fn lcm<T: Copy + Zero + IntegerMultiplicationMonoid>(a: T, b: T) -> T {

@@ -1,6 +1,7 @@
 use crate::io::input::{Input, Readable};
 use crate::io::output::{Output, Writable};
 use crate::misc::extensions::replace_with::ReplaceWith;
+use crate::numbers::gcd::{euclid_gcd, Gcd};
 use crate::numbers::mod_int::convolution::convolution;
 use crate::numbers::num_traits::algebra::{One, Zero};
 use crate::numbers::num_traits::primitive::Primitive;
@@ -225,6 +226,12 @@ macro_rules! try_from {
 }
 
 try_from!(u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize);
+
+impl Gcd for UBigInt {
+    fn gcd(self, other: Self) -> Self {
+        euclid_gcd(self, other)
+    }
+}
 
 impl Zero for UBigInt {
     fn zero() -> Self {

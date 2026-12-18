@@ -39,6 +39,10 @@ impl<T: Copy> Rational<T> {
 impl<T: Copy + IntegerRing + Ord> Rational<T> {
     pub fn new(num: T, den: T) -> Self {
         assert!(den != T::zero());
+        if den == T::one() {
+            // an integer: nothing to reduce, and most intermediate values are such
+            return Self::new_internal(num, den);
+        }
         let mut g = gcd(num, den);
 
         if g < T::zero() {

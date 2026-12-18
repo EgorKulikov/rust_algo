@@ -1,3 +1,4 @@
+use crate::numbers::gcd::Gcd;
 use crate::numbers::num_traits::invertible::Invertible;
 use std::ops::{
     Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, RemAssign, Sub, SubAssign,
@@ -23,7 +24,7 @@ alias!(AdditionMonoid: Add<Output = Self> + AddAssign + Zero + Eq + Sized);
 alias!(AdditionMonoidWithSub: AdditionMonoid + Sub<Output = Self> + SubAssign);
 alias!(AdditionGroup: AdditionMonoidWithSub + Neg<Output = Self>);
 alias!(MultiplicationMonoid: Mul<Output = Self> + MulAssign + One + Eq + Sized);
-alias!(IntegerMultiplicationMonoid: MultiplicationMonoid + Div<Output = Self> + Rem<Output = Self> + DivAssign + RemAssign);
+alias!(IntegerMultiplicationMonoid: MultiplicationMonoid + Div<Output = Self> + Rem<Output = Self> + DivAssign + RemAssign + Gcd);
 alias!(MultiplicationGroup: MultiplicationMonoid + Div<Output = Self> + DivAssign + Invertible<Output = Self>);
 alias!(SemiRing: AdditionMonoid + MultiplicationMonoid);
 alias!(SemiRingWithSub: AdditionMonoidWithSub + SemiRing);

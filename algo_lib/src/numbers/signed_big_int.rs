@@ -1,6 +1,7 @@
 use crate::io::input::{Input, Readable};
 use crate::io::output::{Output, Writable};
 use crate::misc::extensions::replace_with::ReplaceWith;
+use crate::numbers::gcd::{euclid_gcd, Gcd};
 use crate::numbers::num_traits::algebra::{One, Zero};
 use crate::numbers::num_traits::primitive::Primitive;
 use crate::numbers::num_traits::sign::IsSigned;
@@ -104,6 +105,12 @@ macro_rules! try_from_unsigned {
 
 try_from_signed!(i8 i16 i32 i64 i128 isize);
 try_from_unsigned!(u8 u16 u32 u64 u128 usize);
+
+impl Gcd for BigInt {
+    fn gcd(self, other: Self) -> Self {
+        euclid_gcd(self, other)
+    }
+}
 
 impl Zero for BigInt {
     fn zero() -> Self {

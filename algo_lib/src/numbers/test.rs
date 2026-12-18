@@ -394,15 +394,16 @@ mod fixed_int {
 
     #[test]
     fn matches_i128() {
-        check::<8>(1);
-        check::<16>(2);
-        check::<32>(3);
+        check::<2>(7);
+        check::<4>(1);
+        check::<8>(2);
+        check::<16>(3);
     }
 
     fn rand_big<const N: usize>(rng: &mut Random, limbs: usize) -> FixedInt<N> {
         let mut res = FixedInt::<N>::zero();
         for _ in 0..limbs {
-            res = res * FixedInt::from(1u128 << 32) + FixedInt::from(rng.gen_u128() as u32);
+            res = res * FixedInt::from(1u128 << 64) + FixedInt::from(rng.gen_u128() as u64);
         }
         if rng.gen_bool() {
             -res
@@ -443,9 +444,34 @@ mod fixed_int {
 
     #[test]
     fn big_identities() {
-        check_big::<8>(4);
-        check_big::<16>(5);
-        check_big::<32>(6);
+        check_big::<4>(4);
+        check_big::<8>(5);
+        check_big::<16>(6);
+    }
+
+    #[test]
+    fn gcd_is_euclids() {
+        use crate::numbers::gcd::{euclid_gcd, gcd};
+        let mut rng = Random::new_with_seed(8);
+        let zero = i256::zero();
+        for _ in 0..500 {
+            // up to 128 bits each, so that the products with a one-limb `c` below fit
+            let (la, lb) = (rng.gen_range(1..=2), rng.gen_range(1..=2));
+            let a: i256 = rand_big(&mut rng, la);
+            let b: i256 = rand_big(&mut rng, lb);
+            let g = gcd(a, b);
+            let e = euclid_gcd(a, b);
+            assert_eq!(g, if e < zero { -e } else { e }, "{a:?} {b:?}");
+            assert_eq!(gcd(a, zero), if a < zero { -a } else { a });
+            let c = rand_big::<4>(&mut rng, 1);
+            if c != zero {
+                assert_eq!(
+                    gcd(a * c, b * c),
+                    g * (if c < zero { -c } else { c }),
+                    "{a:?} {b:?} {c:?}"
+                );
+            }
+        }
     }
 
     #[test]
