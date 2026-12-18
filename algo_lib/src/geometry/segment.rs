@@ -92,20 +92,27 @@ impl<T: Field + Base + PartialEq + Ord> Segment<T> {
         }
     }
 
+    /// Squared distance from `p` to the segment. The foot of the perpendicular
+    /// is never constructed: products decide on which side of the ends it
+    /// falls, and only the final `cross² / |d|²` divides, so over rationals
+    /// there is one normalization instead of one per intermediate value.
     pub fn square_dist_point(&self, p: Point<T>) -> T {
-        if self.p1 == self.p2 {
+        let d = self.p2 - self.p1;
+        let dd = d * d;
+        if dd == T::zero() {
             return self.p1.square_dist_point(p);
         }
-        let line = self.line();
-        let perp = line.perpendicular(p);
-        let pp = line.intersect(perp);
-        if self.contains_if_on_line(pp) {
-            pp.square_dist_point(p)
-        } else {
-            self.p1
-                .square_dist_point(p)
-                .min(self.p2.square_dist_point(p))
+        let v = p - self.p1;
+        // the foot of the perpendicular lies at `t / dd` of the way from p1 to p2
+        let t = v * d;
+        if t <= T::zero() {
+            return v * v;
         }
+        if t >= dd {
+            return self.p2.square_dist_point(p);
+        }
+        let cross = d.x * v.y - d.y * v.x;
+        cross * cross / dd
     }
 
     pub fn square_dist_segment(&self, s: Segment<T>) -> T {
@@ -143,5 +150,66 @@ impl<T: Field + Base + PartialEq + Ord + IntoReal> Segment<T> {
 
     pub fn dist_segment(&self, s: Segment<T>) -> Real {
         self.square_dist_segment(s).into_real().sqrt()
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::Segment;
+    use crate::geometry::point::Point;
+    use crate::misc::random::{Random, RandomTrait};
+    use crate::numbers::rational::Rational;
+
+    type R = Rational<i64>;
+
+    fn pt(x: i64, y: i64) -> Point<R> {
+        Point::new(Rational::new_int(x), Rational::new_int(y))
+    }
+
+    /// The distance through the foot of the perpendicular, as it used to be computed.
+    fn by_foot(s: &Segment<R>, p: Point<R>) -> R {
+        if s.p1 == s.p2 {
+            return s.p1.square_dist_point(p);
+        }
+        let line = s.line();
+        let foot = line.intersect(line.perpendicular(p));
+        if s.p1.min(s.p2) <= foot && foot <= s.p1.max(s.p2) {
+            foot.square_dist_point(p)
+        } else {
+            s.p1.square_dist_point(p).min(s.p2.square_dist_point(p))
+        }
+    }
+
+    #[test]
+    fn agrees_with_the_foot_of_the_perpendicular() {
+        let mut rng = Random::new_with_seed(3);
+        for _ in 0..20_000 {
+            let c = || -> i64 { 0 };
+            let _ = c;
+            let mut coord = || rng.gen_range(-12..=12i64);
+            let s = Segment::new(pt(coord(), coord()), pt(coord(), coord()));
+            let p = pt(coord(), coord());
+            assert_eq!(
+                s.square_dist_point(p),
+                by_foot(&s, p),
+                "{:?} {:?}",
+                (s.p1.x, s.p1.y, s.p2.x, s.p2.y),
+                (p.x, p.y)
+            );
+        }
+    }
+
+    #[test]
+    fn ends_inside_and_degenerate() {
+        let s = Segment::new(pt(0, 0), pt(4, 0));
+        assert_eq!(s.square_dist_point(pt(2, 3)), Rational::new_int(9));
+        assert_eq!(s.square_dist_point(pt(-3, 4)), Rational::new_int(25));
+        assert_eq!(s.square_dist_point(pt(7, -4)), Rational::new_int(25));
+        assert_eq!(s.square_dist_point(pt(4, 0)), Rational::new_int(0));
+        assert_eq!(s.square_dist_point(pt(1, 0)), Rational::new_int(0));
+        let d = Segment::new(pt(1, 1), pt(1, 1));
+        assert_eq!(d.square_dist_point(pt(4, 5)), Rational::new_int(25));
+        let diag = Segment::new(pt(0, 0), pt(2, 1));
+        assert_eq!(diag.square_dist_point(pt(0, 1)), Rational::new(4, 5));
     }
 }
