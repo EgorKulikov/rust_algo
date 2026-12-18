@@ -1,0 +1,46 @@
+{
+  "name": "E - Installing Street Lights",
+  "group": "AtCoder - AtCoder Weekday Contest 0225 Beta",
+  "url": "https://atcoder.jp/contests/awc0225/tasks/awc0225_e",
+  "interactive": false,
+  "timeLimit": 2000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "5 2\n3 1 4 1 5\n",
+      "output": "2\n"
+    },
+    {
+      "name": "2",
+      "input": "4 1\n100 200 150 300\n",
+      "output": "750\n"
+    },
+    {
+      "name": "3",
+      "input": "12 4\n8 12 1000000000 5 9 1000000000 3 11 4 1000000000 7 6\n",
+      "output": "12\n"
+    },
+    {
+      "name": "4",
+      "input": "30 5\n35 82 14 90 23 67 48 12 99 54 31 76 88 43 20 61 75 19 84 37 50 92 16 63 28 70 45 81 33 58\n",
+      "output": "157\n"
+    },
+    {
+      "name": "5",
+      "input": "1 1\n1000000000\n",
+      "output": "1000000000\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-18"
+}

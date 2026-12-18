@@ -1,0 +1,46 @@
+{
+  "name": "C - Rotating Number Dial",
+  "group": "AtCoder - AtCoder Weekday Contest 0225 Beta",
+  "url": "https://atcoder.jp/contests/awc0225/tasks/awc0225_c",
+  "interactive": false,
+  "timeLimit": 2000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "2 4\n1 2\n3 4\n2 1 1\n1\n2 1 1\n2 1 2\n",
+      "output": "1\n3\n1\n"
+    },
+    {
+      "name": "2",
+      "input": "2 6\n10 20\n30 40\n1\n1\n1\n2 1 1\n1\n2 2 2\n",
+      "output": "20\n40\n"
+    },
+    {
+      "name": "3",
+      "input": "3 7\n1 2 3\n4 5 6\n7 8 9\n2 2 3\n1\n2 2 3\n1\n2 2 3\n1\n2 2 3\n",
+      "output": "6\n2\n4\n8\n"
+    },
+    {
+      "name": "4",
+      "input": "4 9\n11 12 13 14\n21 22 23 24\n31 32 33 34\n41 42 43 44\n2 1 4\n1\n2 1 4\n1\n2 1 4\n1\n2 1 4\n1\n2 1 4\n",
+      "output": "14\n11\n41\n44\n14\n"
+    },
+    {
+      "name": "5",
+      "input": "1 1\n1000000000\n2 1 1\n",
+      "output": "1000000000\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-18"
+}

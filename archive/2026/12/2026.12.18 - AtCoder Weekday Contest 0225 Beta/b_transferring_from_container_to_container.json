@@ -1,0 +1,46 @@
+{
+  "name": "B - Transferring from Container to Container",
+  "group": "AtCoder - AtCoder Weekday Contest 0225 Beta",
+  "url": "https://atcoder.jp/contests/awc0225/tasks/awc0225_b",
+  "interactive": false,
+  "timeLimit": 2000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "2 1\n5 3\n4 0\n1 2\n",
+      "output": "1 3\n"
+    },
+    {
+      "name": "2",
+      "input": "3 2\n4 6 3\n0 6 3\n1 2\n2 3\n",
+      "output": "0 6 3\n"
+    },
+    {
+      "name": "3",
+      "input": "3 4\n8 5 4\n7 2 0\n1 2\n2 3\n3 1\n1 2\n",
+      "output": "4 5 0\n"
+    },
+    {
+      "name": "4",
+      "input": "4 7\n10 7 6 9\n9 1 6 0\n1 2\n3 4\n2 3\n4 1\n1 4\n3 2\n4 3\n",
+      "output": "0 7 6 3\n"
+    },
+    {
+      "name": "5",
+      "input": "2 0\n1 1\n1 0\n",
+      "output": "1 0\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-18"
+}
