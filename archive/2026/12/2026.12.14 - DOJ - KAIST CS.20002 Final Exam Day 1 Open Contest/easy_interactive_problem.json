@@ -1,0 +1,28 @@
+{
+  "name": "easy interactive problem",
+  "group": "DOJ - KAIST CS.20002 Final Exam Day 1 Open Contest",
+  "url": "https://doj.kr/en/problems/1865?contest=d49d0c3b-20fb-4a5f-937e-d3bc5c4679f0",
+  "interactive": true,
+  "timeLimit": 2000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "5\n1 2\n2 3\n3 4\n4 5\n1 1 2 3\n",
+      "output": "? 4 1 2 3 2 4 1 5 3\n? 3 2 1 4 2 5 3\n! 1 1 2 3\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-14",
+  "release": false,
+  "cargoArguments": ""
+}

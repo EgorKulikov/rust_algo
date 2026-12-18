@@ -1,0 +1,31 @@
+{
+  "name": "Stamps",
+  "group": "DOJ - KAIST CS.20002 Final Exam Day 1 Open Contest",
+  "url": "https://doj.kr/en/problems/1866?contest=d49d0c3b-20fb-4a5f-937e-d3bc5c4679f0",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "2\n3\n0 0\n2 0\n0 1\n5 0\n4 -2\n5 -2\n3\n0 0\n4 0\n1 2\n0 0\n-1 2\n-4 0\n",
+      "output": "Yes\nNo\n"
+    },
+    {
+      "name": "2",
+      "input": "2\n3\n0 0\n4 0\n1 2\n0 0\n-1 2\n-4 0\n4\n0 0\n2 -1\n3 1\n1 2\n0 0\n2 1\n1 3\n-1 2\n",
+      "output": "No\nYes\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-14"
+}
