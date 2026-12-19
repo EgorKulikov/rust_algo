@@ -498,7 +498,7 @@ fn bench_central_decomposition(c: &mut Criterion) {
     c.bench_function("central_decomposition/tree/n=1e5", |b| {
         b.iter(|| {
             let mut count = 0usize;
-            (&g).decompose(|center, _mask| {
+            g.decompose(|center, _mask| {
                 count = count.wrapping_add(center);
             });
             black_box(count);

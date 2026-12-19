@@ -1,13 +1,13 @@
 use crate::print::{print_diff, print_output};
 use crate::test_set::TestSet;
-use crate::{process_error, Outcome, Tester};
+use crate::{process_error, Checker, Outcome, Tester};
 use algo_lib::io::input::Input;
 use algo_lib::io::output::Output;
 use std::cell::Cell;
 
 pub(crate) fn run_single_test_classic<T: TestSet>(
     tester: &Tester,
-    checker: fn(Input, Option<Input>, Input) -> Result<Option<i64>, String>,
+    checker: Checker,
     input: &[u8],
     expected: Option<&[u8]>,
     test_set: &T,
@@ -83,18 +83,16 @@ pub fn default_checker(
         let expected_token = expected.next_token();
         let actual_token = actual.next_token();
         if expected_token != actual_token {
-            if expected_token.is_none() {
-                return Err(format!("Expected has only {} tokens", token_num));
-            } else if actual_token.is_none() {
-                return Err(format!("Actual has only {} tokens", token_num));
-            } else {
-                return Err(format!(
+            return Err(match (expected_token, actual_token) {
+                (None, _) => format!("Expected has only {} tokens", token_num),
+                (_, None) => format!("Actual has only {} tokens", token_num),
+                (Some(expected), Some(actual)) => format!(
                     "Token #{} differs, expected {}, actual {}",
                     token_num,
-                    String::from_utf8(expected_token.unwrap()).unwrap(),
-                    String::from_utf8(actual_token.unwrap()).unwrap()
-                ));
-            }
+                    String::from_utf8(expected).unwrap(),
+                    String::from_utf8(actual).unwrap()
+                ),
+            });
         }
         token_num += 1;
         if actual_token.is_none() {

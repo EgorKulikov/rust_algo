@@ -50,13 +50,13 @@ mod test {
 
     #[test]
     fn xor_convolution() {
-        let mut a = vec![
+        let mut a = [
             ModIntF::from(1usize),
             ModIntF::from(2usize),
             ModIntF::from(0usize),
             ModIntF::from(0usize),
         ];
-        let mut b = vec![
+        let mut b = [
             ModIntF::from(3usize),
             ModIntF::from(0usize),
             ModIntF::from(1usize),

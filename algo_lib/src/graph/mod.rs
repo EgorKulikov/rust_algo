@@ -980,8 +980,8 @@ with_edges_impl!(BiEdge, with_biedges_with_payload, payload);
 impl Graph<BiEdge<()>> {
     pub fn with_parents(p: &[usize]) -> Self {
         let mut graph = Self::new_csr(p.len() + 1);
-        for i in 0..p.len() {
-            graph.add_edge(BiEdge::new(p[i], i + 1));
+        for (i, &parent) in p.iter().enumerate() {
+            graph.add_edge(BiEdge::new(parent, i + 1));
         }
         graph
     }
@@ -1047,13 +1047,13 @@ mod compact_tests {
             assert_eq!(bi.edge_count(), m);
             assert_eq!(flow.edge_count(), m);
             // reverse links point back at each other
-            for v in 0..n {
+            for (v, row) in sf.iter().enumerate() {
                 for (cursor, e) in flow.adj(v).iter_with_id() {
                     let rev = flow.edge_at(e.to(), e.reverse_id() as u32);
                     assert_eq!(rev.to(), v);
-                    assert_eq!(rev.reverse_id(), cursor as usize);
+                    assert_eq!(rev.reverse_id(), cursor);
                 }
-                assert_eq!(flow.degree(v), sf[v].len());
+                assert_eq!(flow.degree(v), row.len());
             }
             if n >= 2 {
                 // max_flow compacts internally; results and per-edge flows agree

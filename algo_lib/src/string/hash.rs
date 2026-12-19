@@ -307,7 +307,7 @@ pub fn compare(h1: &impl StringHash, h2: &impl StringHash) -> Ordering {
     let mut right = h1.len().min(h2.len());
 
     while left < right {
-        let mid = (left + right + 1) / 2;
+        let mid = (left + right).div_ceil(2);
         if h1.hash(..mid) == h2.hash(..mid) {
             left = mid;
         } else {

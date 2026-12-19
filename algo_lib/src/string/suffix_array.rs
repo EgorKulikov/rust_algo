@@ -133,7 +133,7 @@ impl<T: Ord> SuffixArray<T> {
         let mut l = 0;
         let mut r = self.len() - 1;
         while l < r {
-            let mid = (l + r + 1) / 2;
+            let mid = (l + r).div_ceil(2);
             if suffix(mid) < t {
                 l = mid;
             } else {
@@ -143,7 +143,7 @@ impl<T: Ord> SuffixArray<T> {
         let from = l + 1;
         let mut r = self.len() - 1;
         while l < r {
-            let mid = (l + r + 1) / 2;
+            let mid = (l + r).div_ceil(2);
             if suffix(mid).starts_with(t) {
                 l = mid;
             } else {

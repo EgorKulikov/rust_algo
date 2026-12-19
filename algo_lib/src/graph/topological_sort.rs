@@ -52,7 +52,7 @@ mod test {
         // Diamond DAG: 0->1, 0->2, 1->3, 2->3
         let graph = Graph::with_edges(4, &[(0, 1), (0, 2), (1, 3), (2, 3)]);
         let order = graph.topological_sort().unwrap();
-        let mut pos = vec![0; 4];
+        let mut pos = [0; 4];
         for (i, &v) in order.iter().enumerate() {
             pos[v] = i;
         }

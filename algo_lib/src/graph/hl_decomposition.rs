@@ -105,35 +105,6 @@ impl Iterator for HLIter<'_> {
     }
 }
 
-#[cfg(test)]
-mod test {
-    use super::*;
-    use crate::graph::lca::LCATrait;
-
-    #[test]
-    fn lca_matches_lca_struct() {
-        // deterministic pseudo-random tree (no rand dependency)
-        let n = 50;
-        let mut seed = 12345u64;
-        let mut edges = Vec::new();
-        for v in 1..n {
-            seed = seed
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            let parent = (seed >> 33) as usize % v;
-            edges.push((parent, v));
-        }
-        let graph = Graph::with_biedges(n, &edges);
-        let hld = graph.hl_decomposition();
-        let lca = graph.lca();
-        for u in 0..n {
-            for v in 0..n {
-                assert_eq!(hld.lca(u, v), lca.lca(u, v), "lca of {} and {}", u, v);
-            }
-        }
-    }
-}
-
 pub trait HLDecompositionTrait {
     fn hl_decomposition_with_root(&self, root: usize) -> HLDecomposition;
 
@@ -191,6 +162,35 @@ impl<E: BidirectionalEdgeTrait> HLDecompositionTrait for Graph<E> {
             pos,
             parent,
             root,
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::graph::lca::LCATrait;
+
+    #[test]
+    fn lca_matches_lca_struct() {
+        // deterministic pseudo-random tree (no rand dependency)
+        let n = 50;
+        let mut seed = 12345u64;
+        let mut edges = Vec::new();
+        for v in 1..n {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let parent = (seed >> 33) as usize % v;
+            edges.push((parent, v));
+        }
+        let graph = Graph::with_biedges(n, &edges);
+        let hld = graph.hl_decomposition();
+        let lca = graph.lca();
+        for u in 0..n {
+            for v in 0..n {
+                assert_eq!(hld.lca(u, v), lca.lca(u, v), "lca of {} and {}", u, v);
+            }
         }
     }
 }

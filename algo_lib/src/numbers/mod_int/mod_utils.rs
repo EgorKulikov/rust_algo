@@ -129,7 +129,7 @@ pub fn mod_sqrt<T: Into<u64> + Copy, M: BaseModInt<T>>(a: M) -> Option<M> {
     let mut m = s;
     let mut c = z.power(q);
     let mut t = a.power(q);
-    let mut r = a.power((q + 1) / 2);
+    let mut r = a.power(q.div_ceil(2));
     while t != M::one() {
         let mut i = 0;
         let mut t2 = t;

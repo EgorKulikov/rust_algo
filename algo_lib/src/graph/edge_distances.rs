@@ -46,7 +46,7 @@ impl<E: BidirectionalEdgeTrait> BiEdgeAlgos for Graph<E> {
         let d2 = self.edge_distances(second);
         let mut res = Vec::new();
         let r1 = d1[second] / 2;
-        let r2 = (d1[second] + 1) / 2;
+        let r2 = d1[second].div_ceil(2);
         for (i, (d1, d2)) in d1.iter().zip(d2.iter()).enumerate() {
             if *d1 == r1 && *d2 == r2 || *d1 == r2 && *d2 == r1 {
                 res.push(i);

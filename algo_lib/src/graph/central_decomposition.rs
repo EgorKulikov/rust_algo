@@ -113,8 +113,8 @@ mod test {
             assert!(!visited[v], "vertex {} visited twice", v);
             visited[v] = true;
         });
-        for i in 0..n {
-            assert!(visited[i], "vertex {} not visited", i);
+        for (i, &seen) in visited.iter().enumerate() {
+            assert!(seen, "vertex {} not visited", i);
         }
     }
 

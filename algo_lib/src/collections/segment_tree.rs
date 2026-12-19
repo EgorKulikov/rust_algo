@@ -782,8 +782,8 @@ mod test {
 
         for (l, r, v) in &ops {
             range_add(&mut tree, *l, *r, *v);
-            for i in *l..*r {
-                arr[i] += v;
+            for x in &mut arr[*l..*r] {
+                *x += v;
             }
         }
 

@@ -153,18 +153,24 @@ pub enum Outcome {
     },
 }
 
+/// Judges one test: the test, its expected answer if there is one, and what the solution printed.
+/// `Ok(None)` passes, `Ok(Some(score))` passes with a score, `Err(reason)` fails.
+pub type Checker = fn(Input, Option<Input>, Input) -> Result<Option<i64>, String>;
+/// Plays an interactive test against the running solution; the result is as for a [`Checker`].
+pub type Interactor = fn(Input, Option<Input>, SolutionRunner) -> Result<Option<i64>, String>;
+
 pub enum Runner {
     Classic {
-        checker: fn(Input, Option<Input>, Input) -> Result<Option<i64>, String>,
+        checker: Checker,
     },
     Interactive {
-        interactor: fn(Input, Option<Input>, SolutionRunner) -> Result<Option<i64>, String>,
+        interactor: Interactor,
     },
     /// The solution is run twice, the second time on what the first run printed: see
     /// [`Tester::new_run_twice`].
     RunTwice {
         multi: bool,
-        checker: fn(Input, Option<Input>, Input) -> Result<Option<i64>, String>,
+        checker: Checker,
     },
 }
 
@@ -189,7 +195,7 @@ impl Tester {
         print_limit: usize,
         task_folder: String,
         solution: fn(Input, Output) -> bool,
-        checker: fn(Input, Option<Input>, Input) -> Result<Option<i64>, String>,
+        checker: Checker,
     ) -> Self {
         Self {
             time_limit,
@@ -210,7 +216,7 @@ impl Tester {
         print_limit: usize,
         task_folder: String,
         solution: fn(Input, Output) -> bool,
-        interactor: fn(Input, Option<Input>, SolutionRunner) -> Result<Option<i64>, String>,
+        interactor: Interactor,
     ) -> Self {
         Self {
             time_limit,
@@ -231,7 +237,7 @@ impl Tester {
         task_folder: String,
         solution: fn(Input, Output) -> bool,
         multi: bool,
-        checker: fn(Input, Option<Input>, Input) -> Result<Option<i64>, String>,
+        checker: Checker,
     ) -> Self {
         Self {
             time_limit,

@@ -428,8 +428,8 @@ mod test {
         bs.fill(true);
         let bits: Vec<usize> = bs.iter().collect();
         assert_eq!(bits.len(), 64);
-        for i in 0..64 {
-            assert_eq!(bits[i], i);
+        for (i, &b) in bits.iter().enumerate() {
+            assert_eq!(b, i);
         }
     }
 

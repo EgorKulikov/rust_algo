@@ -35,7 +35,7 @@ impl<T: Primitive<u64>> IntegerSqrt for T {
         while s
             .checked_add(1)
             .and_then(|next| power(next, k))
-            .map_or(false, |p| p <= x)
+            .is_some_and(|p| p <= x)
         {
             s += 1;
         }

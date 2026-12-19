@@ -123,8 +123,8 @@ mod tests {
         let mut graph = Graph::new_2d(2 * num + 2);
         let source = 2 * num;
         let sink = source + 1;
-        for i in 0..num {
-            graph.add_edge(WeightedFlowEdge::new(2 * i, sink, -gain[i], 1));
+        for (i, &g) in gain.iter().enumerate() {
+            graph.add_edge(WeightedFlowEdge::new(2 * i, sink, -g, 1));
             graph.add_edge(WeightedFlowEdge::new(2 * i, 2 * i + 1, 0, num as i64));
             graph.add_edge(WeightedFlowEdge::new(source, 2 * i + 1, 0, 1));
         }

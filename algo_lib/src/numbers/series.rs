@@ -19,7 +19,7 @@ pub fn sum_geometric_series<T: Ring + Div<Output = T> + Copy + PartialEq>(
         let mut rem = len;
         while rem > 0 {
             if rem & 1 == 1 {
-                res = res + term;
+                res += term;
             }
             term = term + term;
             rem >>= 1;
