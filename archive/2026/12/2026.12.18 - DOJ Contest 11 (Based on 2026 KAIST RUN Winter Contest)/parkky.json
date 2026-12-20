@@ -1,0 +1,43 @@
+{
+  "name": "parkky",
+  "group": "DOJ - DOJ Contest 11 (Based on 2026 KAIST RUN Winter Contest)",
+  "url": "https://doj.kr/en/problems/1794?contest=e34def20-307a-40c6-b661-ba4afa5570e9",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "parkky\n",
+      "output": "YES\n"
+    },
+    {
+      "name": "2",
+      "input": "parkkparkykky\n",
+      "output": "YES\n"
+    },
+    {
+      "name": "3",
+      "input": "pary\n",
+      "output": "NO\n"
+    },
+    {
+      "name": "_1",
+      "input": "ppparkyrky\n",
+      "output": "YES\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-18",
+  "release": false,
+  "cargoArguments": ""
+}
