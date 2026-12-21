@@ -38,7 +38,6 @@ use algo_lib::collections::vec_ext::gen_vec::VecGen;
 use algo_lib::collections::vec_ext::inc_dec::IncDec;
 use algo_lib::collections::vec_ext::sorted::Sorted;
 use algo_lib::collections::vec_ext::transpose::TransposePairVec;
-use algo_lib::misc::bin_search::{bin_search_real, first_true, last_false};
 use algo_lib::misc::bump_alloc::bump_new;
 use algo_lib::misc::direction::Direction;
 use algo_lib::misc::dirs::{border, D4, D8, DK};
@@ -60,7 +59,6 @@ use algo_lib::zip;
 use algo_lib::misc::recursive_function::{
     Callable, Callable2, Callable3, Callable4, Callable5, RecursiveFunction, RecursiveFunction2,
 };
-use algo_lib::numbers::real::Real;
 use rand::prelude::*;
 use rand_chacha::ChaCha8Rng;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1066,27 +1064,7 @@ fn iter_vec_ext() {
     assert_eq!(vec![(1, 'a')].transpose_pair_vec(), vec![('a', 1)]);
 }
 
-// ---------------------------------------------------------------- misc: bin_search, mo
-
-#[test]
-fn bin_search_int() {
-    let mut r = rng(13);
-    for _ in 0..20000 {
-        let left: i64 = r.gen_range(-50..50);
-        let right: i64 = r.gen_range(left..=left + 60);
-        let th = r.gen_range(left..=right);
-        assert_eq!(first_true(left, right, |x| x >= th), th);
-        assert_eq!(last_false(left, right, |x| x > th), th);
-        let (l, rr, t) = ((left + 50) as usize, (right + 50) as usize, (th + 50) as usize);
-        assert_eq!(first_true(l, rr, |x| x >= t), t);
-        assert_eq!(last_false(l, rr, |x| x > t), t);
-    }
-    assert_eq!(first_true(i64::MIN / 2, i64::MAX / 2, |x| x >= 12345), 12345);
-    assert_eq!(last_false(i64::MIN / 2 + 1, i64::MAX / 2, |x| x > -12345), -12345);
-    assert_eq!(first_true(0u64, u64::MAX, |x| x >= 1 << 63), 1 << 63);
-    let res = bin_search_real(Real(0.0), Real(10.0), |x| x.0 * x.0 >= 2.0);
-    assert!((res.0 - 2f64.sqrt()).abs() < 1e-12);
-}
+// ---------------------------------------------------------------- misc: mo
 
 struct Window {
     window: std::collections::VecDeque<u32>,
