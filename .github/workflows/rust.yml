@@ -22,3 +22,36 @@ jobs:
       - run: rustup update ${{ matrix.toolchain }} && rustup default ${{ matrix.toolchain }}
       - run: cargo build --verbose
       - run: cargo test --verbose
+
+  msrv:
+    name: Rust library - MSRV (AVX2)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read declared Rust version and edition
+        id: manifest
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import tomllib
+
+          with open("algo_lib/Cargo.toml", "rb") as manifest:
+              package = tomllib.load(manifest)["package"]
+          print(f"rust_version={package['rust-version']}")
+          print(f"edition={package['edition']}")
+          PY
+      - name: Install minimum supported Rust toolchain
+        env:
+          RUST_VERSION: ${{ steps.manifest.outputs.rust_version }}
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target x86_64-unknown-linux-gnu
+      # The library has no regular dependencies. Workspace/dev-dependency
+      # resolution and the Cargo lockfile format can require a newer toolchain.
+      - name: Compile library with AVX2
+        env:
+          RUST_VERSION: ${{ steps.manifest.outputs.rust_version }}
+          RUST_EDITION: ${{ steps.manifest.outputs.edition }}
+        run: |
+          rustc "+$RUST_VERSION" \
+            --crate-name algo_lib --crate-type rlib --edition "$RUST_EDITION" \
+            --target x86_64-unknown-linux-gnu -C target-feature=+avx2 \
+            -C opt-level=3 -C overflow-checks=yes \
+            algo_lib/src/lib.rs -o "$RUNNER_TEMP/libalgo_lib.rlib"
