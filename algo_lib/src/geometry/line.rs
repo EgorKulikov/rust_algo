@@ -10,6 +10,11 @@ use std::hash::{Hash, Hasher};
 /// Integer lines are ordered and hashed by their reduced coefficients.
 /// The order is lexicographic on the pairs of negative magnitudes and signs
 /// relative to the first nonzero coefficient.
+///
+/// For [`Real`] coefficients, line equality and [`Self::is_parallel`] apply
+/// the absolute [`Real::epsilon`] to comparisons of coefficient products.
+/// Intersecting lines can be treated as parallel when their determinant is
+/// smaller in magnitude than this epsilon.
 #[derive(Copy, Clone)]
 pub struct Line<T: Base> {
     pub a: T,

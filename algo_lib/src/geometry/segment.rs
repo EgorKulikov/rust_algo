@@ -4,6 +4,18 @@ use crate::geometry::Base;
 use crate::numbers::num_traits::algebra::Field;
 use crate::numbers::real::{IntoReal, Real};
 
+/// A line segment between `p1` and `p2`.
+///
+/// With [`Real`] coordinates and the default epsilon of `1e-9`,
+/// [`Self::intersect_segment`] can report the crossing diagonals of a square
+/// with side length `1e-5` as overlapping due to [line comparisons](Line).
+/// [`Self::square_dist_point`] applies the same absolute epsilon to squared
+/// lengths and dot products, so it can treat a segment of squared length
+/// `2e-10` as a point.
+///
+/// Scale all input coordinates up by the same factor when needed. Divide
+/// returned coordinates and distances by that factor, and squared distances
+/// by its square.
 #[derive(Copy, Clone, Hash, Ord, PartialOrd, Eq, PartialEq)]
 pub struct Segment<T> {
     pub p1: Point<T>,
