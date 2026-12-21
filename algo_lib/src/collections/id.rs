@@ -17,10 +17,6 @@ impl<T: Hash + Eq> Id<T> {
         }
     }
 
-    pub fn advance(&mut self, by: usize) {
-        self.next += by;
-    }
-
     pub fn get(&mut self, el: T) -> usize {
         match self.map.get(&el) {
             None => {
