@@ -1,7 +1,11 @@
-/// Computes sum_{i=0}^{n-1} floor((a*i + b) / m) in O(log min(a, m)).
+/// Computes `sum_{i=0}^{n-1} floor((a*i + b) / m)` in `O(log min(a, m))`.
 ///
-/// Requirements: n >= 0, m >= 1.
-/// a and b can be any non-negative values.
+/// Requires `n >= 0`, `m >= 1`, and nonnegative `a` and `b`.
+///
+/// All intermediate results must fit in `i64` in every call, including
+/// recursive calls. This includes `n * (n - 1)` before halving, even when
+/// `a / m` is zero, and `a * (n - 1) + b` after reducing `a` and `b` modulo `m`.
+/// The final sum can fit in `i64` even if an intermediate result overflows.
 pub fn floor_sum(n: i64, m: i64, mut a: i64, mut b: i64) -> i64 {
     assert!(n >= 0);
     assert!(m >= 1);
