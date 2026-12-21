@@ -39,7 +39,7 @@ use algo_lib::collections::vec_ext::inc_dec::IncDec;
 use algo_lib::collections::vec_ext::sorted::Sorted;
 use algo_lib::collections::vec_ext::transpose::TransposePairVec;
 use algo_lib::misc::bin_search::{bin_search_real, first_true, last_false};
-use algo_lib::misc::bump_alloc::{bump_alloc, bump_new};
+use algo_lib::misc::bump_alloc::bump_new;
 use algo_lib::misc::direction::Direction;
 use algo_lib::misc::dirs::{border, D4, D8, DK};
 use algo_lib::misc::expression_parser::ExpressionParser;
@@ -1515,24 +1515,7 @@ fn small_misc() {
     };
     assert_eq!(s, "mid");
 
-    // bump allocator: alignment + no overlap
-    use std::alloc::Layout;
-    let mut r = rng(21);
-    let mut blocks: Vec<(usize, usize, u8)> = Vec::new();
-    for i in 0..3000 {
-        let align = 1usize << r.gen_range(0..7);
-        let size = if i % 500 == 499 { (1 << 22) + r.gen_range(0..100) } else { r.gen_range(1..5000) };
-        let p = bump_alloc(Layout::from_size_align(size, align).unwrap());
-        let addr = p.as_ptr() as usize;
-        assert_eq!(addr % align, 0);
-        let tag = (i % 251) as u8;
-        unsafe { std::ptr::write_bytes(p.as_ptr(), tag, size) };
-        blocks.push((addr, size, tag));
-    }
-    for &(addr, size, tag) in &blocks {
-        let s = unsafe { std::slice::from_raw_parts(addr as *const u8, size) };
-        assert!(s.iter().all(|&b| b == tag));
-    }
+    // bump allocator: typed allocation (raw-layout coverage lives in its unit tests)
     let p = bump_new(12345u64);
     assert_eq!(unsafe { *p.as_ptr() }, 12345);
 
