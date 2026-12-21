@@ -15,6 +15,24 @@ use crate::numbers::num_traits::bit_ops::BitOps;
 /// of the largest capacity and it must not overflow. In particular `MAX` is
 /// not usable as an "infinite" capacity: the result is silently a zero flow.
 /// Use a bound such as the sum of the real capacities instead.
+///
+/// # Cost range
+///
+/// Both flow methods perform all cost arithmetic in `C`. Allow room for negated
+/// edge weights and for `S`, the sum of absolute weights of edges with positive
+/// capacity. [`Self::min_cost_max_flow`] also uses an artificial return edge of
+/// cost `-(S + 1)` and a reverse edge of cost `S + 1`.
+///
+/// `C` must hold the potentials and their updates, reduced costs `p[u] + w - p[v]`
+/// (including the intermediate `p[u] + w`), distances and relaxation sums, and
+/// the products and partial sums used to accumulate the total cost. The
+/// shortest-path search uses `C::MAX >> 1` as infinity and only records
+/// distances below that value.
+///
+/// Intermediate overflow can panic or give an incorrect answer even when the
+/// final cost fits. For a single edge with capacity `1` and cost `-2_000_000_000`,
+/// use `i64` for `min_cost_max_flow`. Its reduced-cost arithmetic overflows with
+/// `i32`.
 pub trait MinCostFlow<C> {
     fn min_cost_flow(&mut self, source: usize, sink: usize) -> CostAndFlow<C>;
     fn min_cost_max_flow(&mut self, source: usize, sink: usize) -> CostAndFlow<C>;
