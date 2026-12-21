@@ -77,7 +77,7 @@ impl TwoSat {
     }
 
     pub fn clear(&mut self) {
-        self.graph.clear();
+        self.graph.clear_and_truncate(self.n * 2);
     }
 
     pub fn solve(&self) -> Option<Vec<bool>> {
@@ -198,6 +198,24 @@ mod test {
         ts.set_true(0);
         ts.set_true(3);
         assert!(ts.solve().is_none(), "should be unsatisfiable");
+    }
+
+    #[test]
+    fn clear_removes_max_one_helpers() {
+        let n = 4;
+        let mut ts = TwoSat::new(n);
+        for forced in [0, 1, 0] {
+            ts.max_one(&[(0, true), (1, true), (2, true)]);
+            ts.max_one(&[(0, true), (1, true), (3, true)]);
+            ts.set_true(forced);
+            assert!(ts.graph.vertex_count() > 2 * n);
+            let expected = (0..n).map(|v| v == forced).collect();
+            assert_eq!(ts.solve(), Some(expected));
+
+            ts.clear();
+            assert_eq!(ts.graph.edge_count(), 0);
+            assert_eq!(ts.graph.vertex_count(), 2 * n);
+        }
     }
 
     #[test]

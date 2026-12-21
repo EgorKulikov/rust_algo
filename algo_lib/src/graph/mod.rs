@@ -479,6 +479,10 @@ impl<E: EdgeTrait> Graph<E> {
     }
 
     pub fn clear(&mut self) {
+        self.clear_and_truncate(self.vertex_count());
+    }
+
+    fn clear_and_truncate(&mut self, vertex_count: usize) {
         match self.storage_mut() {
             Storage::Linked {
                 first,
@@ -488,21 +492,20 @@ impl<E: EdgeTrait> Graph<E> {
             } => {
                 edges.clear();
                 next.clear();
-                for f in first.iter_mut() {
-                    *f = u32::MAX;
-                }
-                for d in degree.iter_mut() {
-                    *d = 0;
-                }
+                first.truncate(vertex_count);
+                degree.truncate(vertex_count);
+                first.fill(u32::MAX);
+                degree.fill(0);
             }
             Storage::TwoD { edges, edge_count } => {
+                edges.truncate(vertex_count);
                 for v in edges.iter_mut() {
                     v.clear();
                 }
                 *edge_count = 0;
             }
             Storage::Csr(csr) => {
-                let n = csr.vertex_count();
+                let n = csr.vertex_count().min(vertex_count);
                 *csr = Csr::new(n);
             }
         }
