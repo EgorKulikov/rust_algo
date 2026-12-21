@@ -33,6 +33,7 @@ impl HLDecomposition {
     pub fn iter(&self, range: impl RangeBounds<usize>) -> HLIter<'_> {
         let source = match range.start_bound() {
             Bound::Included(x) => *x,
+            Bound::Excluded(x) if *x == self.root => self.id.len(),
             Bound::Excluded(x) => self.parent[*x],
             Bound::Unbounded => panic!("HLDecomposition::iter: source must not be unbounded"),
         };
@@ -170,6 +171,39 @@ impl<E: BidirectionalEdgeTrait> HLDecompositionTrait for Graph<E> {
 mod test {
     use super::*;
     use crate::graph::lca::LCATrait;
+
+    #[test]
+    fn iter_excluded_root_single_vertex() {
+        let hld = Graph::with_biedges(1, &[]).hl_decomposition();
+        for end in [Bound::Unbounded, Bound::Included(0), Bound::Excluded(0)] {
+            assert_eq!(hld.iter((Bound::Excluded(0), end)).count(), 0);
+        }
+        assert_eq!(hld.iter(0..).count(), 1);
+    }
+
+    #[test]
+    fn iter_excluded_root_nonzero() {
+        let graph = Graph::with_biedges(3, &[(2, 1), (1, 0)]);
+        let hld = graph.hl_decomposition_with_root(2);
+        for end in [Bound::Unbounded, Bound::Included(2), Bound::Excluded(2)] {
+            assert_eq!(hld.iter((Bound::Excluded(2), end)).count(), 0);
+        }
+
+        let vertices = |range: (Bound<usize>, Bound<usize>)| {
+            hld.iter(range)
+                .flat_map(|part| {
+                    hld.paths[part.id][part.pos_from..=part.pos_to]
+                        .iter()
+                        .rev()
+                        .copied()
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(vertices((Bound::Included(2), Bound::Unbounded)), vec![2]);
+        assert_eq!(vertices((Bound::Excluded(0), Bound::Unbounded)), vec![1, 2]);
+        assert_eq!(vertices((Bound::Excluded(0), Bound::Included(1))), vec![1]);
+        assert_eq!(vertices((Bound::Excluded(0), Bound::Excluded(2))), vec![1]);
+    }
 
     #[test]
     fn lca_matches_lca_struct() {
