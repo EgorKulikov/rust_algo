@@ -10,6 +10,9 @@ use std::iter::Cloned;
 use std::ops::{Index, RangeBounds};
 use std::slice::Iter;
 
+const MIN_LCP_PATTERN_LEN: usize = 1024;
+const MIN_LCP_PREFIX_LEN: usize = 512;
+
 pub struct SuffixArray<T> {
     str: Vec<T>,
     sorted_suffixes: Vec<usize>,
@@ -130,7 +133,23 @@ impl<T: Ord> SuffixArray<T> {
         }
     }
 
+    /// Returns the half-open rank interval of suffixes starting with `t`,
+    /// excluding the empty suffix. A miss returns the insertion rank twice.
+    ///
+    /// For pattern length `m` and text length `n`, the search uses
+    /// O(m + log n) symbol comparisons and O(1) scratch space. Searches for
+    /// patterns of at least 1024 elements can initialize the LCP RMQ when
+    /// multiple candidate suffixes share the first 512 elements. Building the
+    /// RMQ once takes O(n + b log b) time and space for `b` blocks of size 64.
     pub fn find(&self, t: &[T]) -> (usize, usize) {
+        if t.len() < MIN_LCP_PATTERN_LEN {
+            self.find_simple(t)
+        } else {
+            self.find_lcp(t, MIN_LCP_PREFIX_LEN)
+        }
+    }
+
+    fn find_simple(&self, t: &[T]) -> (usize, usize) {
         // Suffixes without the sentinel, whose value can equal a real element.
         let suffix = |pos: usize| &self.str[self[pos]..self.str.len() - 1];
         let mut l = 0;
@@ -154,6 +173,106 @@ impl<T: Ord> SuffixArray<T> {
             }
         }
         (from, l + 1)
+    }
+
+    fn find_lcp(&self, t: &[T], min_prefix: usize) -> (usize, usize) {
+        let mut left = 1;
+        let mut right = self.len();
+        // The suffix at `anchor` shares a prefix of exactly `matched` symbols
+        // with `t`. Rank zero is a placeholder until a long prefix is found.
+        let mut anchor = 0;
+        let mut matched = 0;
+        while left < right {
+            let mid = left + (right - left) / 2;
+            let ordering = if matched > 0 && self.lcp(anchor, mid) < matched {
+                // This suffix differs from the anchor before the pattern does.
+                mid.cmp(&anchor)
+            } else {
+                let suffix = &self.str[self[mid]..self.str.len() - 1];
+                let (extra, ordering) = Self::compare_prefix(&suffix[matched..], &t[matched..]);
+                let shared = matched + extra;
+                if extra > 0 && shared >= min_prefix {
+                    // The suffixes sharing this prefix form a contiguous
+                    // interval. If neither candidate neighbor shares it, this
+                    // comparison alone determines the insertion rank or match.
+                    if matched == 0
+                        && (mid == left || (self.lcp[mid - 1] as usize) < min_prefix)
+                        && (mid + 1 == right || (self.lcp[mid] as usize) < min_prefix)
+                    {
+                        if shared == t.len() {
+                            return (mid, mid + 1);
+                        }
+                        let insertion = mid + usize::from(ordering == Ordering::Less);
+                        return (insertion, insertion);
+                    }
+                    anchor = mid;
+                    matched = shared;
+                    if matched == t.len() {
+                        return self.matching_interval(left, mid, right, matched);
+                    }
+                }
+                ordering
+            };
+            if ordering == Ordering::Less {
+                left = mid + 1;
+            } else {
+                right = mid;
+            }
+        }
+        (left, left)
+    }
+
+    fn compare_prefix(suffix: &[T], pattern: &[T]) -> (usize, Ordering) {
+        const CHUNK: usize = 32;
+        let limit = suffix.len().min(pattern.len());
+        let mut matched = 0;
+        // Bulk equality can skip long runs. Only the first unequal chunk is
+        // read again, so rescanning costs at most one chunk per midpoint.
+        while limit - matched >= CHUNK {
+            let end = matched + CHUNK;
+            if suffix[matched..end] != pattern[matched..end] {
+                break;
+            }
+            matched = end;
+        }
+        for (a, b) in suffix[matched..].iter().zip(&pattern[matched..]) {
+            let ordering = a.cmp(b);
+            if ordering != Ordering::Equal {
+                return (matched, ordering);
+            }
+            matched += 1;
+        }
+        (matched, suffix.len().cmp(&pattern.len()))
+    }
+
+    fn matching_interval(
+        &self,
+        mut left: usize,
+        anchor: usize,
+        mut right: usize,
+        matched: usize,
+    ) -> (usize, usize) {
+        // All matches are contiguous. Their LCP with this match is enough
+        // to find both ends without comparing any more pattern symbols.
+        let mut first = anchor;
+        while left < first {
+            let mid = left + (first - left) / 2;
+            if self.lcp(mid, anchor) >= matched {
+                first = mid;
+            } else {
+                left = mid + 1;
+            }
+        }
+        let mut end = anchor + 1;
+        while end < right {
+            let mid = end + (right - end) / 2;
+            if self.lcp(anchor, mid) >= matched {
+                end = mid + 1;
+            } else {
+                right = mid;
+            }
+        }
+        (first, end)
     }
 
     pub fn cmp(&self, s1: impl RangeBounds<usize>, s2: impl RangeBounds<usize>) -> Ordering {
@@ -287,6 +406,10 @@ impl<'a, T> IntoIterator for &'a SuffixArray<T> {
 mod test {
     use super::SuffixArray;
 
+    fn rmq_is_ready<T>(sa: &SuffixArray<T>) -> bool {
+        unsafe { sa.lcp_rmq.as_ref().is_some() }
+    }
+
     #[test]
     fn sorted_order() {
         let sa = SuffixArray::new(b"banana");
@@ -303,7 +426,7 @@ mod test {
     #[test]
     fn lcp_query() {
         let sa = SuffixArray::new(b"banana");
-        assert!(unsafe { sa.lcp_rmq.as_ref().is_none() });
+        assert!(!rmq_is_ready(&sa));
         assert_eq!(sa.lcp(0, 0), 0);
         assert_eq!(sa.lcp(2, 2), 3);
         // lcp("ana\0", "anana\0") = 3
@@ -311,10 +434,10 @@ mod test {
         assert_eq!(sa.lcp(3, 2), 3);
         // lcp("a\0", "ana\0") = 1
         assert_eq!(sa.lcp(1, 2), 1);
-        assert!(unsafe { sa.lcp_rmq.as_ref().is_none() });
+        assert!(!rmq_is_ready(&sa));
         // lcp("anana\0", "a\0") = 1
         assert_eq!(sa.lcp(3, 1), 1);
-        assert!(unsafe { sa.lcp_rmq.as_ref().is_some() });
+        assert!(rmq_is_ready(&sa));
         assert_eq!(sa.lcp(1, 3), 1);
     }
 
@@ -333,7 +456,7 @@ mod test {
                 assert_eq!(sa.lcp(j, i), expected, "len={} ({j}, {i})", s.len());
             }
         }
-        assert_eq!(unsafe { sa.lcp_rmq.as_ref().is_some() }, s.len() >= 2);
+        assert_eq!(rmq_is_ready(&sa), s.len() >= 2);
     }
 
     #[test]
@@ -356,6 +479,77 @@ mod test {
         let sa = SuffixArray::new(b"banana");
         // "an" matches suffixes at sorted positions 2 and 3
         assert_eq!(sa.find(b"an"), (2, 4));
+    }
+
+    #[test]
+    fn find_excludes_the_empty_suffix() {
+        let empty = SuffixArray::new(b"");
+        assert_eq!(empty.find(b""), (1, 1));
+        assert_eq!(empty.find(b"a"), (1, 1));
+
+        let sa = SuffixArray::new(&[0, -2, 0, -1, 0]);
+        assert_eq!(sa.find(&[]), (1, 6));
+        assert_eq!(sa.find(&[0]), (3, 6));
+        assert_eq!(sa.find(&[0, -1]), (5, 6));
+        assert_eq!(sa.find(&[-3]), (1, 1));
+        assert_eq!(sa.find(&[-1, -1]), (2, 2));
+        assert_eq!(sa.find(&[0, -2, 0, -1, 0, 0]), (5, 5));
+        assert_eq!(sa.find(&[0, 0]), (6, 6));
+    }
+
+    #[test]
+    fn find_long_prefixes_and_late_mismatches() {
+        let sa = SuffixArray::new(&[b'a'; 160]);
+        assert_eq!(sa.find(&[b'a'; 100]), (100, 161));
+        assert_eq!(sa.find(&[b'a'; 160]), (160, 161));
+        assert_eq!(sa.find(&[b'a'; 161]), (161, 161));
+        let mut pattern = vec![b'a'; 101];
+        pattern[100] = 0;
+        assert_eq!(sa.find(&pattern), (101, 101));
+        pattern[100] = b'b';
+        assert_eq!(sa.find(&pattern), (161, 161));
+
+        let sa = SuffixArray::new(&b"ab".repeat(80));
+        assert_eq!(sa.find(&b"ab".repeat(50)), (50, 81));
+        assert_eq!(sa.find(&b"ba".repeat(50)), (131, 161));
+    }
+
+    #[test]
+    fn find_keeps_rmq_lazy_without_a_shared_long_prefix() {
+        let sa = SuffixArray::new(&[b'a'; 2048]);
+        assert_eq!(sa.find(&[b'a'; 1023]), (1023, 2049));
+        assert!(!rmq_is_ready(&sa));
+
+        let mut pattern = [b'a'; 1024];
+        pattern[511] = b'b';
+        assert_eq!(sa.find(&pattern), (2049, 2049));
+        assert!(!rmq_is_ready(&sa));
+
+        let mut text = b"ab".to_vec();
+        text.extend([b'a'; 1200]);
+        let sa = SuffixArray::new(&text);
+        let mut pattern = text[..1024].to_vec();
+        assert_eq!(sa.find(&pattern), (1201, 1202));
+        assert!(!rmq_is_ready(&sa));
+        pattern[1023] = 0;
+        assert_eq!(sa.find(&pattern), (1201, 1201));
+        pattern[1023] = b'b';
+        assert_eq!(sa.find(&pattern), (1202, 1202));
+        assert!(!rmq_is_ready(&sa));
+    }
+
+    #[test]
+    fn find_uses_lcp_for_shared_long_prefixes() {
+        let sa = SuffixArray::new(&[b'a'; 2048]);
+        let mut pattern = [b'a'; 1024];
+        assert!(!rmq_is_ready(&sa));
+        assert_eq!(sa.find(&pattern), (1024, 2049));
+        assert!(rmq_is_ready(&sa));
+        pattern[1023] = 0;
+        assert_eq!(sa.find(&pattern), (1024, 1024));
+        pattern[1023] = b'b';
+        assert_eq!(sa.find(&pattern), (2049, 2049));
+        assert_eq!(sa.find(&[b'a'; 2049]), (2049, 2049));
     }
 
     #[test]
@@ -406,11 +600,11 @@ mod test {
                 assert_eq!(sa.lcp(p, p + 1), expected, "lcp {:?} {}", s, p);
             }
             for t in strings[1..].iter().filter(|t| t.len() <= 3) {
-                let (from, to) = sa.find(t);
-                let mut got: Vec<usize> = (from..to).map(|p| sa[p]).collect();
-                got.sort_unstable();
-                let expected: Vec<usize> = (0..n).filter(|&i| s[i..].starts_with(t)).collect();
-                assert_eq!(got, expected, "find {:?} in {:?}", t, s);
+                let from = 1 + (0..n).filter(|&i| s[i..] < t[..]).count();
+                let count = (0..n).filter(|&i| s[i..].starts_with(t)).count();
+                let expected = (from, from + count);
+                assert_eq!(sa.find(t), expected, "find {:?} in {:?}", t, s);
+                assert_eq!(sa.find_lcp(t, 1), expected, "find_lcp {:?} in {:?}", t, s);
             }
         }
     }
