@@ -101,6 +101,7 @@ impl<T> IndexMut<(usize, usize, usize, usize, usize)> for Arr5d<T> {
     ) -> &mut Self::Output {
         assert!(a2 < self.d2);
         assert!(a3 < self.d3);
+        assert!(a4 < self.d4);
         assert!(a5 < self.d5);
         &mut self.data[(((a1 * self.d2 + a2) * self.d3 + a3) * self.d4 + a4) * self.d5 + a5]
     }
@@ -177,5 +178,24 @@ impl<T: Readable> Readable for Arr5d<T> {
 impl<T: Clone> Arr5d<T> {
     pub fn fill(&mut self, elem: T) {
         self.data.fill(elem);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Arr5d;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    #[test]
+    fn index_mut_rejects_out_of_bounds_fourth_coordinate() {
+        let mut arr = Arr5d::new(2, 1, 1, 1, 1, 0);
+        arr[(1, 0, 0, 0, 0)] = 13;
+
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            arr[(0, 0, 0, 1, 0)] = 7;
+        }));
+
+        assert_eq!(arr[(1, 0, 0, 0, 0)], 13);
+        assert!(result.is_err());
     }
 }
