@@ -148,15 +148,22 @@ an unsupported combiner.
 
 ## Performance priorities
 
-1. **Maintain sizes in rollback DSU — Medium / code, A + L.**
+1. **Maintain sizes in rollback DSU — Medium / code, A + L (resolved).**
    `algo_lib/src/collections/dsu_rollback.rs:56` scans every vertex and calls `find`
    for each component-size query: O(n log n) worst case per query, O(n) even for
    singleton components. At n=q=200,000 this means 40 billion finds before any
    union work. Store component sizes at roots and restore size changes through
    the rollback log; lookup then needs only one find. No timing is needed to
-   establish this extra scan; no replacement was implemented here.
+   establish this extra scan.
 
-2. **Reuse block RMQ for suffix LCP — Medium / code, P + L.**
+   **Resolved 2026-12-21:** `DSURollback::size` now reads the cached size after
+   one find, taking O(log n) worst-case time. Each successful union adds the
+   attached root's size to the parent, and each rollback subtracts it. This
+   adds one `usize` per vertex (8 bytes on a 64-bit target) plus a vector
+   header, and O(1) extra work per successful union or undone merge. Rank-based
+   union and the existing rollback history entries are preserved.
+
+2. **Reuse block RMQ for suffix LCP — Medium / code, P + L (resolved).**
    `algo_lib/src/string/suffix_array.rs:34` clones all LCP values and builds a full
    sparse table on the first nonadjacent LCP query. For a seeded random string of
    length 1,000,000, that query retained **75,806,260 extra bytes**. The existing
@@ -172,7 +179,42 @@ an unsupported combiner.
    fixed-64-block RMQ uses O(n + (n/64)log(n/64)) work/storage; its module's strict
    O(n)-memory description is not an unbounded-size asymptotic guarantee.
 
-3. **Avoid binary searches in `DSU::parts` — Medium / code, P + L.**
+   **Resolved 2026-12-21:** `SuffixArray::lcp` now builds `Rmq<u32>` lazily
+   from a clone of the adjacent LCP values on the first nonadjacent query.
+   Equal and adjacent positions retain their O(1) fast paths, and subsequent
+   nonadjacent queries take O(1) time with the block RMQ. Regression tests
+   check all pairs of suffixes against direct slice comparison, including the
+   sentinel and ranges crossing RMQ block boundaries, and verify lazy
+   initialization.
+
+   The integrated before/after benchmark used a seeded random 26-symbol string
+   of length 1,000,000. First-query timing excludes suffix-array construction
+   and destruction, and steady query workloads use 1,000,000 pre-generated
+   rank pairs each. Timing ranges span the medians from two runs in opposite
+   measurement orders, each with two warmups and nine measured repetitions, on
+   Rust 1.98.1 at optimization level 3 with overflow checks enabled.
+
+   | Workload | Sparse table | Block RMQ |
+   |---|---:|---:|
+   | Extra retained heap bytes | 75,806,260 | 12,809,908 |
+   | First nonadjacent query (ms) | 52.09–53.22 | 7.34–7.69 |
+   | Steady uniform nonadjacent pairs (ns/query) | 25.79–29.20 | 28.35–33.83 |
+   | Steady same-block pairs (ns/query) | 20.25–22.14 | 13.78–17.71 |
+   | Steady single-boundary crossing pairs (ns/query) | 12.02–13.09 | 14.06–16.29 |
+
+   The 83.1% decrease in requested extra retained heap bytes was the same for
+   a length-1,000,000 string repeating a 127-character motif with occasional
+   substitutions. On the tested 64-bit target, the inline `SuffixArray<u8>`
+   size grew from 128 to 168 bytes. The sampled equal and adjacent queries,
+   and the repeated nonadjacent query after initialization, allocated zero
+   heap bytes in both implementations. On the second fixture the first
+   nonadjacent query took 39.98–41.25 ms before and 3.18–3.19 ms after, and
+   steady uniform queries took 24.60–25.80 ns before and 30.41–33.72 ns after.
+   The block RMQ reduces setup time and improves same-block query latency.
+   Uniform and cross-block queries can be slower, and the timing ranges
+   overlap for uniform queries on the random string.
+
+3. **Avoid binary searches in `DSU::parts` — Medium / code, P + L (resolved).**
    `algo_lib/src/collections/dsu.rs:79` binary-searches the root list for every
    vertex, adding O(n log k) grouping work. A direct root-to-output-position array
    preserves ordering and avoids those searches. Measurements for n=1,000,000:
@@ -188,13 +230,116 @@ an unsupported combiner.
    adaptive path rather than assuming it always wins. `DSU2d::parts` inherits
    the current cost.
 
-4. **Avoid full-text scratch for first-match search — optional / code, P + L.**
+   **Resolved 2026-12-21:** `DSU::parts` returns an empty result for zero
+   components and collects all vertices directly into one group for a single
+   component. For 2–16 components it uses a linear scan of the sorted root
+   list after one find per vertex, using O(k) temporary storage and at most
+   16 root comparisons per vertex. For 17 or more components it
+   enumerates roots in ascending order into a root-to-output-position array,
+   then groups vertices using one find and a direct lookup per vertex. This
+   uses one temporary `usize` per vertex (8n bytes on a 64-bit target) and
+   O(n) grouping work excluding finds. It preserves ascending root and member
+   order, including for `DSU2d::parts`.
+
+   In two direct-map comparisons at n=1,000,000, the direct map took about
+   7–21% longer with 2, 4 or 8 contiguous components, was close to parity at
+   16, and was faster at 32. Interleaved groups benefited from the direct map
+   at smaller component counts. At Egor's suggestion, linear root search was
+   included in a subsequent comparison. For contiguous groups with 4 or 8
+   components, the linear scan was 1.20–1.32 times as fast as binary search in
+   two runs. At 16 components the linear scan was 1.09–1.14 times as fast for
+   contiguous groups and 1.56–1.57 times as fast for shuffled groups, but
+   took 5–8% longer for interleaved groups. At 32 components it took about
+   34% longer for contiguous and interleaved groups than binary search, and
+   the direct map was faster. The cutoff at 16 is a heuristic that balances
+   these observations with the smaller temporary root list.
+
+   The final method was benchmarked against the original method at
+   n=1,000,000 using path-compressed forests with contiguous or interleaved
+   groups. Each result was checked against the exact ordered groups. The
+   medians below are from two warmups and nine measured trials (five for
+   1,000,000 components), alternating method order. Setup, correctness checks
+   and destruction were excluded, using Rust 1.98.1 at optimization level 3
+   with overflow checks enabled. Times are in milliseconds.
+
+   | Components | Contiguous original | Contiguous final | Interleaved original | Interleaved final |
+   |---:|---:|---:|---:|---:|
+   | 1 | 2.386 | 0.399 | 2.727 | 0.611 |
+   | 2 | 2.528 | 2.094 | 3.267 | 2.909 |
+   | 8 | 2.676 | 2.288 | 3.659 | 3.361 |
+   | 16 | 3.352 | 2.896 | 4.769 | 4.891 |
+   | 17 | 3.333 | 3.200 | 4.697 | 2.878 |
+   | 32 | 3.439 | 3.221 | 4.890 | 2.790 |
+   | 1,000 | 6.385 | 3.352 | 21.729 | 4.453 |
+   | 1,000,000 | 44.525 | 13.819 | — | — |
+
+   With 1,000 components built by balanced unions on shuffled vertices, the
+   first `parts` call took 65.031 ms before and 15.717 ms after. With the paths
+   compressed, the times were 46.573 ms and 6.237 ms. The final linear search
+   took about 3% longer than binary search with 16 interleaved components.
+   The measured improvement depends on component count, layout and path
+   compression, and the direct map incurs the stated temporary storage cost
+   regardless of timing.
+
+4. **Avoid full-text scratch for first-match search — optional / code, P + L (resolved).**
    `algo_lib/src/string/string_algorithms/string_search.rs:14` builds the entire
    concatenated Z array even for a match at position zero. The allocation probe
    recorded 8,000,024 bytes at n=1,000,000 and 16,000,024 at n=2,000,000. A streaming
    KMP first-match path can use O(pattern length) scratch and stop at the match;
    keep the generic Z-based functionality where full matches are needed. No
    alternative timing was measured.
+
+   **Resolved 2026-12-21:** `StringSearch::index_of` now builds a prefix
+   function for the pattern and runs Knuth–Morris–Pratt over the text,
+   returning immediately on the first match. For text length n and pattern
+   length m, worst-case time is O(n + m) and extra space is O(m). Empty
+   patterns return `Some(0)`, and patterns longer than the text return
+   `None` without allocating. The generic `PartialEq` slice API and
+   slice-element indices are preserved. `str_contains` uses this path,
+   while `all_matches` continues to use the Z algorithm. Regression tests
+   compare first-match and containment results against exhaustive searches
+   over a binary alphabet, cover repeated prefixes, and count equality
+   comparisons on a non-Copy element type to verify early termination.
+
+   The integrated before/after benchmark checked `index_of` and
+   `str_contains` against naive slice matching on ten fixtures. The text
+   length was 1,000,000 except for the three-element text searched with a
+   4,096-element pattern. The short-pattern fixtures used `abc` in a text
+   filled with `x`. The repetitive fixtures used a pattern of 255
+   `a` elements followed by `b`, in a text filled with `a`. The random
+   fixture used a 26-symbol text and a 16-element pattern generated with
+   xorshift64 (initial state `0x9E3779B97F4A7C15`), inserting the pattern
+   at index 750,013.
+
+   | Fixture | Full Z time | Streaming KMP time | Requested heap bytes (Z → KMP) |
+   |---|---:|---:|---:|
+   | `abc`, at start | 1.219–1.236 ms | 10.7–11.0 ns | 8,000,024 → 24 |
+   | `abc`, at middle | 4.271–4.415 ms | 0.152–0.157 ms | 8,000,024 → 24 |
+   | `abc`, at end | 1.500–1.542 ms | 0.323–0.326 ms | 8,000,024 → 24 |
+   | `abc`, absent | 1.491–1.540 ms | 0.316–0.322 ms | 8,000,024 → 24 |
+   | Repetitive, at start | 6.707–6.937 ms | 0.804–0.812 µs | 8,002,048 → 2,048 |
+   | Repetitive, at end | 7.251–7.400 ms | 1.191–1.205 ms | 8,002,048 → 2,048 |
+   | Repetitive, absent | 7.446–7.529 ms | 1.161–1.170 ms | 8,002,048 → 2,048 |
+   | Random, late match | 1.865–1.990 ms | 0.503–0.509 ms | 8,000,128 → 128 |
+   | Pattern longer than text | 26.944–27.360 µs | 1.870–1.875 ns | 32,792 → 0 |
+   | Empty pattern | — | — | 0 → 0 |
+
+   Timing ranges span the medians of two uninstrumented runs in opposite
+   variant and fixture orders, with inputs and results passed through
+   `black_box`. Each run used calibrated batches of calls, two warmups and
+   nine measured batches per fixture. The timings include preprocessing
+   and scratch disposal, on Rust 1.98.1 at optimization level 3 with
+   overflow checks enabled, pinned to one logical CPU of an Intel Core
+   Ultra 9 285H. Separate allocation-instrumented runs counted requested
+   bytes, which equaled peak requested live bytes. Each nonzero figure was
+   one heap allocation, and all scratch was released after each call.
+   The KMP path was faster in every timed fixture, including the adversarial
+   repetitive misses. Late matches and misses still require scanning the
+   text, and nonempty patterns that fit the text require a fresh O(m)
+   prefix array per call. The original delimiter-free concatenation also
+   allows Z values to extend beyond the pattern length. For the middle
+   `abc` match, the Z value extends through the 499,997 trailing `x`
+   elements.
 
 The uninstrumented comparisons used Rust 1.98.1, optimization level 3, overflow
 checks enabled, System allocator, two warmups and the median of nine runs. Output
@@ -207,15 +352,36 @@ and [performance_probe.rs](performance_probe.rs).
 
 | Severity / area | Location | Gap and remedy | Provenance |
 |---|---|---|---|
-| Low / test | `algo_lib/benches/graph.rs:696` | Storage sweeps compare Linked and TwoD, but `Graph::new` now always selects CSR. Add CSR construction, first-read materialization, steady traversal and interleaved insertion/read workloads. Remove the obsolete density-selection explanation at line 685. | P + A + L |
-| Low / test | `algo_lib/benches/graph.rs:353` | The benchmark labelled `01_BFS` calls `edge_distances`, an unweighted BFS. Call `zero_one_distances_from` for the weighted case; retain an accurately named unweighted benchmark. | P + A + L |
-| Low / test | `algo_lib/benches/graph.rs:286` | Seed 41 generates total lower-bound demand 5,132 against only 100 units of source capacity; all 100 left vertices individually exceed incoming capacity. It returns `false` and misses successful lower-bound flow application. Generate a known feasible flow, assert feasibility outside timing, and name the infeasible case separately. | P + L |
+| Low / test (**fixed 2026-12-21**) | `algo_lib/benches/graph.rs:676` | Added CSR to the Linked/TwoD Dijkstra, SCC and Dinic sweeps (57 cases with the original seeded inputs and density ranges). `Graph::new` defaults to CSR. Input generation and initial materialization are untimed in the sweeps. Dinic clones prebuilt input outside timing and includes `max_flow`'s internal conversion of Linked/TwoD to CSR. In the preserved Dijkstra fixtures at m/n=1 and 2, source 0 is isolated, so the timings mostly reflect distance-vector initialization. Added 24 lifecycle cases across all layouts for 10,000 vertices and 30,000 or 120,000 directed edges covering construction/insertion without an adjacency read, first traversal of a fresh unread graph (including deferred CSR materialization), steady full traversal, and three insertion/traversal batches (initial CSR build, rebuild and conversion to TwoD). Graph destruction is untimed in the lifecycle cases. Untimed checks compare distance weights, SCC partitions, known max flow and traversal counts/checksums. All 81 cases passed isolated offline Criterion test mode. Short local measurements completed for 45 cases (Dijkstra m/n=1, 2 and 16, SCC m/n=1 and 16, Dinic right=10 and 500, and all lifecycle cases), using Rust 1.98.1, 10 samples, 0.1 s warmup and a 0.2 s requested measurement time (extended by Criterion for slower cases). At m/n=12 the CSR lifecycle point estimates were 223 µs for construction, 434 µs for first traversal, 122 µs for steady traversal and 1.38 ms for interleaved insertion/traversal. Rustfmt and targeted Clippy passed. | P + A + L |
+| Low / test (**fixed 2026-12-21**) | `algo_lib/benches/graph.rs:351` | Renamed the ordinary hop-distance benchmark to `edge_distances/BFS/n=1e5` and added `zero_one_distances_from/01_BFS/n=1e5`. Both use the original undirected Linked graph of 100,000 vertices and 200,000 edges with weights 0 or 1 (seed 2, source 0). Untimed checks compare the optional weighted distance for every vertex against Dijkstra and assert that over half the vertices are reachable and some finite weighted distances are smaller than their hop counts. Both cases passed isolated offline Criterion test mode. Short local measurements with Rust 1.98.1 (10 samples, 0.1 s warmup and a 0.2 s requested measurement time) gave point estimates of 4.68 ms for ordinary BFS and 9.66 ms for 0-1 BFS. Rustfmt and targeted Clippy passed. | P + A + L |
+| Low / test (**fixed 2026-12-21**) | `algo_lib/benches/graph.rs:636` | Preserved the original Linked fixture as `flow_with_demand/infeasible/bipartite_100x100` (seed 41, total middle lower bounds 5,132, source capacity 100). Added `flow_with_demand/feasible/bipartite_100x100` with identical middle edges and outer capacities equal to the row and column sums of their lower bounds, forming a known feasible flow. Untimed checks on clones assert the expected return values, the original bounds on all 10,200 forward edges, conservation at all 200 intermediate vertices and equal source outflow and sink inflow of 5,132. Both cases time a solve on a fresh untimed clone, excluding graph destruction. Both passed isolated offline Criterion test mode. Short local measurements with Rust 1.98.1 (10 samples, 0.1 s warmup and a 0.2 s requested measurement time) gave point estimates of 363 µs for the infeasible case and 451 µs for the feasible case. Rustfmt and targeted Clippy passed. | P + A + L |
 
-Both IO benchmarks use `Input::slice`, so they miss reader refill and short-read
-paths. Their timing boundaries differ: the manual benchmark times the slice copy,
-while Criterion puts it in untimed setup. Add reader-backed IO and string workloads.
-CI already runs stable/beta/nightly tests on Ubuntu. Add declared-MSRV checks on
-the supported AVX2 target. The complete Criterion suite was not run in this review.
+**IO benchmark coverage (fixed 2026-12-21).** The manual `optimizations` harness
+retains its 1,000,000 unsigned integers, and Criterion `kernels` retains its
+1,000,000 signed integers (seed 1). Both add the same 200,000 ASCII lowercase
+tokens of lengths 1–48 (seed 8). Each corpus exceeds 2 MiB and is parsed from a
+slice, an ordinary in-memory reader and a reader capped at 7 bytes per read.
+Corpus generation, full value/token and EOF checks, slice copies, reader/buffer
+setup and `Input` destruction are untimed. Parsing includes reader refills and
+copying, and normal string token allocation and destruction. Untimed counted
+readers confirmed multiple reads and token splits in every reader-backed case.
+All six Criterion parsing cases passed isolated offline test mode. Short local
+measurements with Rust 1.98.1 (10 samples, 0.1 s warmup, 0.2 s requested
+measurement) gave point estimates of 14.47/15.02/38.73 ms for signed integers and
+15.58/14.98/19.07 ms for strings (slice/ordinary/short reader). The manual
+`--io-only` run completed all six parsing cases with 20 iterations each.
+
+**MSRV CI coverage (fixed 2026-12-21).** Alongside the stable/beta/nightly Ubuntu
+build and test matrix, the new library-only job reads `rust-version` and
+`edition` from `algo_lib/Cargo.toml` (currently 1.78.0 and 2021), installs the
+declared toolchain and compiles the library for `x86_64-unknown-linux-gnu` with
+AVX2, optimization level 3 and overflow checks enabled. The library has no
+regular dependencies, so direct `rustc` compilation avoids workspace and
+dev-dependency resolution and Cargo lockfile format constraints. The manifest
+extraction and compile command passed locally with Rust 1.78.0. The GitHub
+Actions job has yet to run.
+
+The complete Criterion suite was not run in this review.
 
 ## Missing capabilities worth adding
 
