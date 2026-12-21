@@ -3,6 +3,14 @@ use crate::collections::vec_ext::gen_vec::VecGen;
 use crate::numbers::num_traits::bit_ops::BitOps;
 use std::ops::RangeBounds;
 
+/// A sparse table for associative, idempotent range queries.
+///
+/// The combiner `f` must be associative (`f(f(a, b), c) = f(a, f(b, c))`)
+/// and idempotent (`f(x, x) = x`). Queries combine two potentially overlapping
+/// blocks, so shared elements may be included twice.
+///
+/// Suitable operations include min, max, GCD, bitwise AND and bitwise OR.
+/// Sum and bitwise XOR are unsuitable because they do not satisfy idempotence.
 pub struct SparseTable<T, F = fn(&T, &T) -> T> {
     table: Vec<Vec<T>>,
     f: F,
@@ -25,6 +33,7 @@ impl<T, F: Fn(&T, &T) -> T> SparseTable<T, F> {
         Self { table, f }
     }
 
+    /// Combines the elements in a nonempty range.
     pub fn query(&self, range: impl RangeBounds<usize>) -> T {
         let (from, to) = clamp(&range, self.table[0].len());
         assert!(from < to);
