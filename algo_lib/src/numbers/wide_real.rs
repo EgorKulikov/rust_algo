@@ -6,7 +6,7 @@ use crate::numbers::real::Real;
 use crate::string::str::Str;
 use std::cell::Cell;
 use std::cmp::Ordering;
-use std::iter::{Product, Sum};
+use std::iter::{repeat, Product, Sum};
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
 /// Double-double: a normalized sum `hi + lo` of two `f64`, about 106 bits of
@@ -173,25 +173,30 @@ impl WideReal {
     /// correctly rounded (half away from zero). A result that is all zeros
     /// is printed without a sign, like `Real::with_precision`.
     pub fn with_precision(&self, precision: usize) -> Str {
-        let negative = self.hi < 0.0;
-        let scaled = self.abs() * Self::pow10(precision as u32) + Self::new(0.5, 0.0);
-        if !scaled.is_finite() || scaled.hi >= 1e38 {
-            // Beyond i128: fall back to double precision.
-            let res = format!("{:.*}", precision, self.to_f64()).into_bytes();
-            return if res.starts_with(b"-") && !res.iter().any(|c| (b'1'..=b'9').contains(c)) {
-                res[1..].into()
-            } else {
-                res.into()
-            };
+        let value = self.abs();
+        if !value.is_finite() {
+            return value.hi.to_string().into_bytes().into();
         }
-        let mut digits = scaled.floor_wide().to_i128().to_string().into_bytes();
-        while digits.len() <= precision {
-            digits.insert(0, b'0');
-        }
+
+        let (mut digits, kept_fraction) = match rounded_decimal_integer(value, precision) {
+            Some(integer) => (
+                format!("{integer:0width$}", width = precision + 1).into_bytes(),
+                precision,
+            ),
+            None => rounded_decimal_digits(value, precision),
+        };
+        let whole = digits.len() - kept_fraction;
+        let leading_zeros = digits[..whole - 1]
+            .iter()
+            .take_while(|&&digit| digit == b'0')
+            .count();
+        digits.drain(..leading_zeros);
+        let negative = self.hi < 0.0 && digits.iter().any(|&digit| digit != b'0');
         if precision > 0 {
-            digits.insert(digits.len() - precision, b'.');
+            digits.insert(whole - leading_zeros, b'.');
+            digits.resize(digits.len() + (precision - kept_fraction), b'0');
         }
-        if negative && digits.iter().any(|c| (b'1'..=b'9').contains(c)) {
+        if negative {
             digits.insert(0, b'-');
         }
         digits.into()
@@ -208,6 +213,114 @@ impl WideReal {
     pub fn set_epsilon(eps: impl Into<Self>) {
         EPSILON.with(|e| e.set(eps.into()));
     }
+}
+
+// Returns the significand and binary exponent of the magnitude.
+fn binary_parts(value: f64) -> (u64, i32) {
+    let bits = value.to_bits();
+    let biased_exponent = ((bits >> 52) & 0x7ff) as i32;
+    let implicit_bit = u64::from(biased_exponent != 0) << 52;
+    let significand = (bits & ((1 << 52) - 1)) | implicit_bit;
+    (significand, biased_exponent.max(1) - 1023 - 52)
+}
+
+// Fast path for rounding value * 10^precision into an integer.
+fn rounded_decimal_integer(value: WideReal, precision: usize) -> Option<u128> {
+    // Multiplying a 53-bit significand by 5^32 fits in u128.
+    if precision > 32 {
+        return None;
+    }
+    let pow5 = 5u128.pow(precision as u32);
+    let scale = |part| {
+        let (significand, exponent) = binary_parts(part);
+        let product = u128::from(significand) * pow5;
+        // Keep eight binary digits of the scaled fraction as guard bits.
+        let shift = exponent + precision as i32 + 8;
+        if shift < 0 {
+            Some(product.checked_shr((-shift) as u32).unwrap_or(0))
+        } else if (shift as u32) <= product.leading_zeros() {
+            product.checked_shl(shift as u32)
+        } else {
+            None
+        }
+    };
+    let hi = scale(value.hi)?;
+    let lo = scale(value.lo)?;
+    let subtract = value.lo < 0.0;
+    let scaled = if subtract {
+        hi - lo
+    } else {
+        hi.checked_add(lo)?
+    };
+    let guard = scaled as u8;
+    // Each floor drops a fraction in [0, 1). Their sum can cross the
+    // halfway boundary from 127, and their difference from 128.
+    if value.lo != 0.0 && guard == 127 + u8::from(subtract) {
+        return None;
+    }
+    Some((scaled >> 8) + u128::from(guard >= 128))
+}
+
+fn rounded_decimal_digits(value: WideReal, precision: usize) -> (Vec<u8>, usize) {
+    if value.hi < -(i128::MIN as f64) && value.hi.fract() == 0.0 && value.lo.fract() == 0.0 {
+        return (value.to_i128().to_string().into_bytes(), 0);
+    }
+
+    // Combine the exact decimal digits before rounding the sum.
+    let (mut digits, mut fraction) = exact_decimal_digits(value.hi);
+    if value.lo != 0.0 {
+        let (low, low_fraction) = exact_decimal_digits(value.lo.abs());
+        let aligned_fraction = fraction.max(low_fraction);
+        digits.resize(digits.len() + (aligned_fraction - fraction), b'0');
+        let end = digits.len() - (aligned_fraction - low_fraction);
+        let sign = if value.lo < 0.0 { -1 } else { 1 };
+        let mut carry = 0;
+        let low = low.into_iter().rev().chain(repeat(b'0'));
+        for (digit, low_digit) in digits[..end].iter_mut().rev().zip(low) {
+            let sum = (*digit - b'0') as i8 + sign * (low_digit - b'0') as i8 + carry;
+            *digit = b'0' + sum.rem_euclid(10) as u8;
+            carry = sum.div_euclid(10);
+        }
+        if carry == 1 {
+            digits.insert(0, b'1');
+        }
+        fraction = aligned_fraction;
+    }
+
+    let kept_fraction = precision.min(fraction);
+    if precision < fraction {
+        let end = digits.len() - (fraction - precision);
+        let round_up = digits[end] >= b'5';
+        digits.truncate(end);
+        if round_up {
+            if let Some(at) = digits.iter().rposition(|&digit| digit != b'9') {
+                digits[at] += 1;
+                digits[at + 1..].fill(b'0');
+            } else {
+                digits.fill(b'0');
+                digits.insert(0, b'1');
+            }
+        }
+    }
+
+    (digits, kept_fraction)
+}
+
+// Exact decimal digits of a nonnegative finite f64, without the decimal point.
+fn exact_decimal_digits(value: f64) -> (Vec<u8>, usize) {
+    let (significand, exponent) = binary_parts(value);
+    // The denominator of a reduced dyadic fraction is 2^fraction, so the
+    // exact decimal expansion has fraction places.
+    let fraction = if value == 0.0 {
+        0
+    } else {
+        (-exponent - significand.trailing_zeros() as i32).max(0) as usize
+    };
+    let mut digits = format!("{value:.fraction$}").into_bytes();
+    if fraction > 0 {
+        digits.remove(digits.len() - fraction - 1);
+    }
+    (digits, fraction)
 }
 
 fn saturate(x: i128) -> i64 {
@@ -537,8 +650,9 @@ impl Readable for WideReal {
 }
 
 impl Writable for WideReal {
-    /// With an output precision prints that many digits; without one prints
-    /// all 32 significant digits with trailing zeros removed.
+    /// Prints fixed-point decimal with the requested number of fractional
+    /// digits. By default, rounds to 32 fractional digits and removes trailing
+    /// fractional zeros and any resulting trailing decimal point.
     fn write(&self, output: &mut Output) {
         match output.get_precision() {
             Some(precision) => self.with_precision(precision).write(output),
@@ -674,6 +788,62 @@ mod tests {
             out.flush();
         }
         assert_eq!(String::from_utf8(buf).unwrap(), "0.25\n0.250\n");
+    }
+
+    #[test]
+    fn default_output_keeps_large_values_low_digits() {
+        let mut buf = Vec::new();
+        {
+            let mut out = Output::buf(&mut buf);
+            out.print_line(WideReal::from(9_007_199_254_740_993i128));
+            out.print_line(-WideReal::new(9_007_199_254_740_994.0, -0.25));
+            out.flush();
+        }
+        assert_eq!(
+            String::from_utf8(buf).unwrap(),
+            "9007199254740993\n-9007199254740993.75\n"
+        );
+    }
+
+    #[test]
+    fn explicit_precision_keeps_large_values_low_digits() {
+        assert_eq!(
+            fmt(WideReal::from(9_007_199_254_740_993i128), 32),
+            "9007199254740993.00000000000000000000000000000000"
+        );
+        assert_eq!(
+            fmt(-WideReal::new(9_007_199_254_740_994.0, -0.25), 32),
+            "-9007199254740993.75000000000000000000000000000000"
+        );
+    }
+
+    #[test]
+    fn formatting_large_values_rounds_across_decimal_point() {
+        let value = WideReal::new(u128::MAX as f64, -8.5);
+        assert_eq!(fmt(value, 0), "340282366920938463463374607431768211448");
+        assert_eq!(fmt(-value, 1), "-340282366920938463463374607431768211447.5");
+        let value = WideReal::new(u128::MAX as f64, -0.125);
+        assert_eq!(fmt(value, 0), "340282366920938463463374607431768211456");
+    }
+
+    #[test]
+    fn formatting_keeps_low_part_near_a_halfway_value() {
+        assert_eq!(fmt(WideReal::new(2.5, -1e-20), 0), "2");
+        assert_eq!(fmt(WideReal::from(-2.5), 0), "-3");
+        assert_eq!(fmt(WideReal::new(0.15, 4e-18), 1), "0.1");
+        assert_eq!(fmt(WideReal::new(0.15, 6e-18), 1), "0.2");
+    }
+
+    #[test]
+    fn default_output_rounds_tiny_value_to_unsigned_zero() {
+        let mut buf = Vec::new();
+        {
+            let mut out = Output::buf(&mut buf);
+            out.print_line(WideReal::from(1e-40));
+            out.print_line(WideReal::from(-1e-40));
+            out.flush();
+        }
+        assert_eq!(buf, b"0\n0\n");
     }
 
     #[test]
