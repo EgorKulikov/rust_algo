@@ -130,10 +130,12 @@ impl<T: PartialOrd> IndexedHeap<T> {
         }
     }
 
+    /// Removes all entries and retains the allocated capacity.
+    ///
+    /// Takes O(n) time and O(1) extra space, where n is the current length.
     pub fn clear(&mut self) {
-        self.heap.clear();
-        for el in &mut self.pos {
-            *el = Opt::default();
+        while let Some(id) = self.heap.pop() {
+            drop(self.pos[id as usize].take().1);
         }
     }
 
@@ -212,6 +214,58 @@ impl<T: PartialOrd> IndexedHeap<T> {
 #[cfg(test)]
 mod test {
     use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn clear_and_reinsert_sparse_ids() {
+        const HIGH: usize = 4095;
+        let mut heap = IndexedHeap::new(HIGH + 1);
+        heap.clear();
+        assert!(heap.is_empty());
+
+        for _ in 0..3 {
+            heap.add_or_adjust(3, 10);
+            heap.add_or_adjust(21, 5);
+            heap.add_or_adjust(101, 15);
+            heap.add_or_adjust(HIGH, 20);
+            assert_eq!(heap.remove(21), Some(5));
+            heap.add_or_adjust(HIGH, 2);
+            assert_eq!(heap.peek(), Some((HIGH, &2)));
+
+            heap.clear();
+            assert_eq!(heap.pop(), None);
+            for id in [3, 21, 101, HIGH] {
+                assert_eq!(heap.value(id), None);
+            }
+        }
+    }
+
+    #[test]
+    fn clear_drops_each_value_once() {
+        #[derive(PartialEq, PartialOrd)]
+        struct CountDrop<'a> {
+            priority: usize,
+            count: &'a Cell<usize>,
+        }
+
+        impl Drop for CountDrop<'_> {
+            fn drop(&mut self) {
+                self.count.set(self.count.get() + 1);
+            }
+        }
+
+        let drops = [Cell::new(0), Cell::new(0), Cell::new(0)];
+        let mut heap = IndexedHeap::new(10);
+        for (priority, count) in drops.iter().enumerate() {
+            heap.add_or_adjust(3 * priority, CountDrop { priority, count });
+        }
+
+        heap.clear();
+        assert_eq!(drops.each_ref().map(Cell::get), [1; 3]);
+        heap.clear();
+        drop(heap);
+        assert_eq!(drops.each_ref().map(Cell::get), [1; 3]);
+    }
 
     #[test]
     fn peek_returns_element_id() {
