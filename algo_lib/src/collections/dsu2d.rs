@@ -59,3 +59,36 @@ impl DSU2d {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn parts_preserve_coordinate_order() {
+        for (rows, cols) in [(0, 0), (0, 5), (5, 0)] {
+            assert!(DSU2d::new(rows, cols).parts().is_empty());
+        }
+        assert_eq!(DSU2d::new(1, 1).parts(), vec![vec![(0, 0)]]);
+
+        let mut dsu = DSU2d::new(2, 3);
+        dsu.union(1, 2, 0, 0);
+        dsu.union(1, 0, 0, 1);
+        dsu.union(1, 0, 1, 1);
+        assert_eq!(
+            dsu.parts(),
+            vec![
+                vec![(0, 2)],
+                vec![(0, 1), (1, 0), (1, 1)],
+                vec![(0, 0), (1, 2)]
+            ]
+        );
+
+        dsu.union(1, 2, 0, 2);
+        dsu.union(1, 2, 1, 0);
+        assert_eq!(
+            dsu.parts(),
+            vec![vec![(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]]
+        );
+    }
+}

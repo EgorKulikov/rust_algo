@@ -1,4 +1,3 @@
-use crate::collections::slice_ext::bounds::Bounds;
 use crate::collections::slice_ext::indices::Indices;
 use std::cell::Cell;
 
@@ -72,19 +71,83 @@ impl DSU {
         self.id.fill(Cell::new(-1));
     }
 
+    /// Returns components in ascending root order, with members in ascending order.
+    /// Uses O(k) temporary storage for at most 16 components and O(n) otherwise.
     pub fn parts(&self) -> Vec<Vec<usize>> {
-        let roots: Vec<_> = self.iter().collect();
-        let mut res = vec![Vec::new(); roots.len()];
-        for i in self.id.indices() {
-            res[roots.as_slice().bin_search(&self.find(i)).unwrap()].push(i);
+        if self.count == 0 {
+            return Vec::new();
         }
-        res
+        if self.count == 1 {
+            return vec![(0..self.len()).collect()];
+        }
+        // A small root list avoids allocating a map of length n for few components.
+        if self.count <= 16 {
+            let roots: Vec<_> = self.iter().collect();
+            let mut res = vec![Vec::new(); roots.len()];
+            for i in self.id.indices() {
+                let root = self.find(i);
+                res[roots.iter().position(|&r| r == root).unwrap()].push(i);
+            }
+            res
+        } else {
+            let mut root_to_part = vec![0usize; self.len()];
+            for (part, root) in self.iter().enumerate() {
+                root_to_part[root] = part;
+            }
+            let mut res = vec![Vec::new(); self.count];
+            for i in self.id.indices() {
+                res[root_to_part[self.find(i)]].push(i);
+            }
+            res
+        }
     }
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn parts_preserve_root_and_member_order() {
+        assert!(DSU::new(0).parts().is_empty());
+        assert_eq!(DSU::new(1).parts(), vec![vec![0]]);
+
+        let mut dsu = DSU::new(6);
+        let singletons: Vec<_> = (0..6).map(|i| vec![i]).collect();
+        assert_eq!(dsu.parts(), singletons);
+
+        dsu.union(5, 0);
+        dsu.union(3, 1);
+        dsu.union(3, 4);
+        let expected = vec![vec![2], vec![1, 3, 4], vec![0, 5]];
+        assert_eq!(dsu.parts(), expected);
+        assert_eq!(dsu.parts(), expected);
+
+        dsu.union(5, 2);
+        assert_eq!(dsu.parts(), vec![vec![1, 3, 4], vec![0, 2, 5]]);
+        dsu.union(5, 3);
+        assert_eq!(dsu.find(0), 5);
+        assert_eq!(dsu.parts(), vec![vec![0, 1, 2, 3, 4, 5]]);
+
+        dsu.clear();
+        assert_eq!(dsu.parts(), singletons);
+    }
+
+    #[test]
+    fn parts_across_component_counts() {
+        let n = 64;
+        let mut dsu = DSU::new(n);
+        let root = n - 1;
+        for i in 0..root {
+            assert!(dsu.union(root, i));
+            let mut expected: Vec<_> = (i + 1..root).map(|v| vec![v]).collect();
+            expected.push((0..=i).chain(std::iter::once(root)).collect());
+            assert_eq!(dsu.parts(), expected);
+        }
+        dsu.clear();
+        assert_eq!(dsu.parts(), (0..n).map(|i| vec![i]).collect::<Vec<_>>());
+    }
 
     #[test]
     fn matches_a_naive_labeling() {
@@ -111,6 +174,7 @@ mod test {
                     }
                 }
             }
+            let parts = dsu.parts();
             for i in 0..n {
                 assert_eq!(dsu.find(i) == dsu.find(a), label[i] == label[a]);
                 assert_eq!(
@@ -123,6 +187,11 @@ mod test {
             assert!(roots.iter().all(|&r| dsu.find(r) == r));
             let distinct: std::collections::HashSet<usize> = label.iter().copied().collect();
             assert_eq!(distinct.len(), dsu.set_count());
+            let mut by_root = BTreeMap::<_, Vec<_>>::new();
+            for i in 0..n {
+                by_root.entry(dsu.find(i)).or_default().push(i);
+            }
+            assert_eq!(parts, by_root.into_values().collect::<Vec<_>>());
         }
         assert!(!dsu.union(0, dsu.find(0)));
         dsu.clear();
