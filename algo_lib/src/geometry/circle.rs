@@ -42,16 +42,20 @@ impl Circle<Real> {
     }
 
     pub fn intersect_circle(&self, d: Circle<Real>) -> Vec<Point<Real>> {
-        let dist = self.center.dist_point(d.center);
-        if dist == 0. {
+        let delta = d.center - self.center;
+        let dist_sq = delta.value_square();
+        if dist_sq.sqrt() == 0. {
             return vec![];
         }
-        let a = (d.center.x - self.center.x) * 2;
-        let b = (d.center.y - self.center.y) * 2;
-        let f = d.radius * d.radius - self.radius * self.radius + self.center.value_square()
-            - d.center.value_square();
-        let l = Line::new_canonical(a, b, f);
-        self.intersect_line(l)
+
+        // Build and intersect the radical axis in coordinates relative to self.center.
+        let f = d.radius * d.radius - self.radius * self.radius - dist_sq;
+        let l = Line::new_canonical(delta.x * 2, delta.y * 2, f);
+        let mut points = Circle::new(Point::origin(), self.radius).intersect_line(l);
+        for point in &mut points {
+            *point += self.center;
+        }
+        points
     }
 
     pub fn tangent_points(&self, p: Point<Real>) -> Vec<Point<Real>> {
@@ -100,5 +104,28 @@ mod tests {
         let c = Circle::new(pt(0.0, 0.0), Real(1.0));
         assert_eq!(c.intersect_line(pt(-3.0, 1.0).line(pt(4.0, 1.0))).len(), 1);
         assert_eq!(c.intersect_line(pt(-3.0, 2.0).line(pt(4.0, 2.0))).len(), 0);
+    }
+
+    #[test]
+    fn intersect_circle_far_from_origin() {
+        let left = Circle::new(pt(1e9, 0.0), Real(5.0));
+        let right = Circle::new(pt(1e9 + 6.0, 0.0), Real(5.0));
+        let points: Vec<_> = left
+            .intersect_circle(right)
+            .into_iter()
+            .map(|p| (p.x.0, p.y.0))
+            .collect();
+        assert_eq!(points, [(1e9 + 3.0, 4.0), (1e9 + 3.0, -4.0)]);
+    }
+
+    #[test]
+    fn tangent_points_far_from_origin() {
+        let circle = Circle::new(pt(1e9, -1e9), Real(5.0));
+        let points: Vec<_> = circle
+            .tangent_points(pt(1e9 - 6.25, -1e9))
+            .into_iter()
+            .map(|p| (p.x.0, p.y.0))
+            .collect();
+        assert_eq!(points, [(1e9 - 4.0, -1e9 + 3.0), (1e9 - 4.0, -1e9 - 3.0)]);
     }
 }
