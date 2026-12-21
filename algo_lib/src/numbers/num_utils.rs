@@ -70,11 +70,50 @@ impl<T: AdditionMonoid + Copy> PartialSums<T> for [T] {
 }
 
 pub trait UpperDiv {
+    /// Divides `self` by the positive divisor `other`, rounding toward positive infinity.
     fn upper_div(self, other: Self) -> Self;
 }
 
-impl<T: IntegerSemiRingWithSub + Copy> UpperDiv for T {
+impl<T: IntegerSemiRingWithSub + Copy + PartialOrd> UpperDiv for T {
     fn upper_div(self, other: Self) -> Self {
-        (self + other - Self::one()) / other
+        let quotient = self / other;
+        if self % other > Self::zero() {
+            quotient + Self::one()
+        } else {
+            quotient
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UpperDiv;
+
+    #[test]
+    fn upper_div_rounds_up() {
+        assert_eq!(0u32.upper_div(3), 0);
+        assert_eq!(6u32.upper_div(3), 2);
+        assert_eq!(7u32.upper_div(3), 3);
+    }
+
+    #[test]
+    fn upper_div_handles_large_unsigned_operands() {
+        assert_eq!(4_000_000_000u32.upper_div(1_000_000_000), 4);
+        assert_eq!(u32::MAX.upper_div(1), u32::MAX);
+        assert_eq!(u32::MAX.upper_div(2), 1 << 31);
+    }
+
+    #[test]
+    fn upper_div_handles_large_signed_operands() {
+        assert_eq!(i32::MAX.upper_div(1), i32::MAX);
+        assert_eq!(i32::MAX.upper_div(2), 1 << 30);
+    }
+
+    #[test]
+    fn upper_div_rounds_up_negative_dividends() {
+        assert_eq!((-1i64).upper_div(2), 0);
+        assert_eq!((-8i64).upper_div(4), -2);
+        assert_eq!((-9i64).upper_div(4), -2);
+        assert_eq!(i64::MIN.upper_div(3), -3_074_457_345_618_258_602);
     }
 }
