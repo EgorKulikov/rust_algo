@@ -35,6 +35,9 @@ impl<T: Ord> MultiTreapSet<T> {
     }
 
     pub fn insert_few(&mut self, key: T, qty: usize) {
+        if qty == 0 {
+            return;
+        }
         self.root
             .insert_or_update(MultiPayload::new_with_size(key, (), qty));
     }
@@ -163,6 +166,33 @@ impl<T: Ord> Default for MultiTreapSet<T> {
 #[cfg(test)]
 mod tests {
     use super::MultiTreapSet;
+
+    #[test]
+    fn insert_few_with_zero_quantity_adds_nothing() {
+        let mut set = MultiTreapSet::new();
+        set.insert_few(5, 0);
+        assert_eq!(set.len(), 0);
+        assert_eq!(set.distinct(), 0);
+        assert!(set.is_empty());
+        assert!(!set.contains(&5));
+        assert_eq!(set.first(), None);
+
+        set.insert_few(5, 2);
+        set.insert_few(5, 0);
+        set.insert_few(7, 0);
+        assert_eq!(set.len(), 2);
+        assert_eq!(set.distinct(), 1);
+        assert_eq!(set.get(&5), 2);
+        assert!(set.contains(&5));
+        assert_eq!(set.get(&7), 0);
+        assert!(!set.contains(&7));
+
+        assert!(set.remove(&5));
+        assert_eq!(set.get(&5), 1);
+        assert!(set.remove(&5));
+        assert!(set.is_empty());
+        assert!(!set.remove(&5));
+    }
 
     // The treap shape is random, so the scenario is repeated.
     #[test]
