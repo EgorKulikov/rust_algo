@@ -3,6 +3,18 @@ use crate::numbers::num_traits::algebra::{AdditionMonoidWithSub, One};
 use std::fmt::Debug;
 use std::ops::{Deref, Index, IndexMut, RangeBounds};
 
+/// A vector indexed by a contiguous range of keys.
+///
+/// Both range bounds must be specified. The first key `first` is the start
+/// bound if included and `start + 1` if excluded. That addition must fit in
+/// `I`. The difference `end - first` must be nonnegative and fit in `I` even
+/// when the end is excluded. The range length must fit in `usize`.
+///
+/// Indexing requires a key in the range. The offset `key - first` must fit in
+/// `I` for both reads and writes.
+///
+/// For `-100..=100`, use a key type such as `i16` because the offset `200`
+/// exceeds `i8::MAX`.
 #[derive(Clone)]
 pub struct ArrayMap<I, T> {
     data: Vec<T>,
@@ -97,6 +109,9 @@ where
 pub trait IntoArrayMap {
     type T;
 
+    /// Converts to an [`ArrayMap`] with the given key range.
+    ///
+    /// For a vector, the range length must match the vector length.
     fn into_array_map<I: Copy + AdditionMonoidWithSub + One + TryFrom<usize>>(
         self,
         range: impl RangeBounds<I>,
