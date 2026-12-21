@@ -1,6 +1,6 @@
 use crate::collections::bounds::clamp;
+use crate::collections::rmq::Rmq;
 use crate::collections::slice_ext::permutation::Permutation;
-use crate::collections::sparse_table::SparseTable;
 use crate::collections::vec_ext::gen_vec::VecGen;
 use crate::misc::owned_cell::OwnedCell;
 use crate::numbers::num_traits::algebra::Zero;
@@ -15,7 +15,7 @@ pub struct SuffixArray<T> {
     sorted_suffixes: Vec<usize>,
     pos_in_sorted: Vec<usize>,
     lcp: Vec<u32>,
-    lcp_sparse_table: OwnedCell<Option<SparseTable<u32>>>,
+    lcp_rmq: OwnedCell<Option<Rmq<u32>>>,
 }
 
 impl<T: Ord> SuffixArray<T> {
@@ -28,15 +28,19 @@ impl<T: Ord> SuffixArray<T> {
         self.sorted_suffixes.len()
     }
 
-    fn lcp_sparse_table(&self) -> &SparseTable<u32> {
+    fn lcp_rmq(&self) -> &Rmq<u32> {
         unsafe {
-            if self.lcp_sparse_table.as_ref().is_none() {
-                *self.lcp_sparse_table.as_mut() = Some(SparseTable::new(self.lcp.clone(), ref_min));
+            if self.lcp_rmq.as_ref().is_none() {
+                *self.lcp_rmq.as_mut() = Some(Rmq::new(self.lcp.clone()));
             }
-            self.lcp_sparse_table.as_ref().as_ref().unwrap()
+            self.lcp_rmq.as_ref().as_ref().unwrap()
         }
     }
 
+    /// Length of the common prefix of two suffixes given their sorted positions.
+    ///
+    /// Equal and adjacent positions take O(1) time. Nonadjacent queries use a
+    /// block RMQ built on demand and take O(1) time after its initialization.
     pub fn lcp(&self, p1: usize, p2: usize) -> usize {
         let min_pos = p1.min(p2);
         let max_pos = p1.max(p2);
@@ -46,8 +50,7 @@ impl<T: Ord> SuffixArray<T> {
         if min_pos + 1 == max_pos {
             return self.lcp[min_pos] as usize;
         }
-        let lcp_table = self.lcp_sparse_table();
-        lcp_table.query(min_pos..max_pos) as usize
+        self.lcp_rmq().min(min_pos..max_pos) as usize
     }
 
     fn build_lcp(str: &[T], sorted_suffixes: &[usize], pos_in_sorted: &[usize]) -> Vec<u32> {
@@ -123,7 +126,7 @@ impl<T: Ord> SuffixArray<T> {
             sorted_suffixes,
             pos_in_sorted,
             lcp,
-            lcp_sparse_table: OwnedCell::new(None),
+            lcp_rmq: OwnedCell::new(None),
         }
     }
 
@@ -175,10 +178,6 @@ impl<T> Index<usize> for SuffixArray<T> {
     fn index(&self, index: usize) -> &Self::Output {
         &self.sorted_suffixes[index]
     }
-}
-
-fn ref_min(a: &u32, b: &u32) -> u32 {
-    *a.min(b)
 }
 
 // SA-IS, O(n). `s` must end with a unique smallest character (sentinel) and
@@ -304,10 +303,52 @@ mod test {
     #[test]
     fn lcp_query() {
         let sa = SuffixArray::new(b"banana");
+        assert!(unsafe { sa.lcp_rmq.as_ref().is_none() });
+        assert_eq!(sa.lcp(0, 0), 0);
+        assert_eq!(sa.lcp(2, 2), 3);
         // lcp("ana\0", "anana\0") = 3
         assert_eq!(sa.lcp(2, 3), 3);
+        assert_eq!(sa.lcp(3, 2), 3);
         // lcp("a\0", "ana\0") = 1
         assert_eq!(sa.lcp(1, 2), 1);
+        assert!(unsafe { sa.lcp_rmq.as_ref().is_none() });
+        // lcp("anana\0", "a\0") = 1
+        assert_eq!(sa.lcp(3, 1), 1);
+        assert!(unsafe { sa.lcp_rmq.as_ref().is_some() });
+        assert_eq!(sa.lcp(1, 3), 1);
+    }
+
+    fn check_all_lcp(s: &[i32]) {
+        let sa = SuffixArray::new(s);
+        assert_eq!(sa.len(), s.len() + 1);
+        assert_eq!(sa[0], s.len());
+        for i in 0..sa.len() {
+            for j in i..sa.len() {
+                let expected = s[sa[i]..]
+                    .iter()
+                    .zip(&s[sa[j]..])
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                assert_eq!(sa.lcp(i, j), expected, "len={} ({i}, {j})", s.len());
+                assert_eq!(sa.lcp(j, i), expected, "len={} ({j}, {i})", s.len());
+            }
+        }
+        assert_eq!(unsafe { sa.lcp_rmq.as_ref().is_some() }, s.len() >= 2);
+    }
+
+    #[test]
+    fn lcp_matches_naive_at_block_boundaries() {
+        use crate::misc::random::{Random, RandomTrait};
+
+        let mut rng = Random::new_with_seed(43);
+        check_all_lcp(&[]);
+        for n in [1, 2, 63, 64, 65, 127, 128, 129, 193, 257] {
+            check_all_lcp(&vec![0; n]);
+            let periodic: Vec<i32> = (0..n).map(|i| [-1, 0, 1][i % 3]).collect();
+            check_all_lcp(&periodic);
+            let random: Vec<i32> = (0..n).map(|_| rng.gen_range(-2..=2)).collect();
+            check_all_lcp(&random);
+        }
     }
 
     #[test]
