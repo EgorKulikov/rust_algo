@@ -95,6 +95,8 @@ impl Neg for Real {
 }
 
 impl Zero for Real {
+    const IS_APPROXIMATE: bool = true;
+
     fn zero() -> Self {
         Self(0.0)
     }

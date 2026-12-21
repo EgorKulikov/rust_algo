@@ -5,6 +5,9 @@ use std::ops::{
 };
 
 pub trait Zero {
+    /// Whether this type uses approximate arithmetic, as floating-point types do.
+    const IS_APPROXIMATE: bool = false;
+
     fn zero() -> Self;
 }
 

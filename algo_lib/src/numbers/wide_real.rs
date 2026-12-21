@@ -457,6 +457,8 @@ impl WideReal {
 }
 
 impl Zero for WideReal {
+    const IS_APPROXIMATE: bool = true;
+
     fn zero() -> Self {
         Self { hi: 0.0, lo: 0.0 }
     }

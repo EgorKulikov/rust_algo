@@ -23,11 +23,28 @@ impl<T: Field + Base> Polygon<T> {
 }
 
 impl<T: Base> Polygon<T> {
+    /// Returns twice the signed area, positive for counterclockwise vertex order.
+    /// Approximate coordinates are translated relative to the first vertex to
+    /// reduce cancellation. For exact types, products and running sums must fit in `T`.
     pub fn double_area(&self) -> T {
+        if self.points.len() < 3 {
+            return T::zero();
+        }
         let mut ans = T::zero();
-        for (i, j) in cur_next(self.points.len()) {
-            ans += self.points[i].x * self.points[j].y;
-            ans -= self.points[i].y * self.points[j].x;
+        if T::IS_APPROXIMATE {
+            let origin = self.points[0];
+            let mut prev = self.points[1] - origin;
+            for &point in &self.points[2..] {
+                let next = point - origin;
+                ans += prev.x * next.y - prev.y * next.x;
+                prev = next;
+            }
+        } else {
+            // Preserve the intermediate arithmetic for exact types.
+            for (i, j) in cur_next(self.points.len()) {
+                ans += self.points[i].x * self.points[j].y;
+                ans -= self.points[i].y * self.points[j].x;
+            }
         }
         ans
     }
@@ -281,6 +298,61 @@ mod tests {
     use crate::geometry::point::Point;
     use crate::misc::random::{Random, RandomTrait};
     use crate::numbers::real::Real;
+    use crate::numbers::wide_real::WideReal;
+
+    #[test]
+    fn signed_area_of_translated_real_square() {
+        let p = |x, y| Point::new(Real(x), Real(y));
+        for low in [0.0, 1e9, -1e9] {
+            let high = low + 1.0;
+            let mut polygon =
+                Polygon::new(vec![p(low, low), p(high, low), p(high, high), p(low, high)]);
+            for sign in [1.0, -1.0] {
+                assert_eq!(polygon.area().0, sign);
+                assert_eq!(polygon.double_area().0, 2.0 * sign);
+                polygon.points.reverse();
+            }
+        }
+    }
+
+    #[test]
+    fn signed_area_of_translated_wide_real_square() {
+        let p = Point::new;
+        let low = WideReal::from(1i64 << 60);
+        let high = low + 1;
+        let mut polygon =
+            Polygon::new(vec![p(low, low), p(high, low), p(high, high), p(low, high)]);
+        for sign in [1.0, -1.0] {
+            assert_eq!(polygon.area().to_f64(), sign);
+            assert_eq!(polygon.double_area().to_f64(), 2.0 * sign);
+            polygon.points.reverse();
+        }
+    }
+
+    #[test]
+    fn double_area_of_narrow_integer_triangles() {
+        let p = Point::new;
+        // The translated differences overflow in the first case, and the
+        // translated products overflow in the second.
+        let wide = Polygon::new(vec![p(-100i8, 0), p(100, 1), p(99, 1)]);
+        assert_eq!(wide.double_area(), 1);
+        let steep = Polygon::new(vec![p(-10i8, -10), p(10, 9), p(9, 9)]);
+        assert_eq!(steep.double_area(), 19);
+    }
+
+    #[test]
+    fn area_of_polygon_with_fewer_than_three_vertices() {
+        let p = |x, y| Point::new(Real(x), Real(y));
+        let points = [p(1e200, 1e200), p(-1e200, 1e200)];
+        let integer_points = [Point::new(100i8, 100), Point::new(100, -100)];
+        for n in 0..=points.len() {
+            let polygon = Polygon::new(points[..n].to_vec());
+            assert_eq!(polygon.area().0, 0.0);
+            assert_eq!(polygon.double_area().0, 0.0);
+            let integer_polygon = Polygon::new(integer_points[..n].to_vec());
+            assert_eq!(integer_polygon.double_area(), 0);
+        }
+    }
 
     #[test]
     fn contains_for_concave_polygons() {
