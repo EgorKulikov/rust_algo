@@ -31,9 +31,14 @@ impl HLDecomposition {
     }
 
     pub fn iter(&self, range: impl RangeBounds<usize>) -> HLIter<'_> {
+        let (destination, included) = match range.end_bound() {
+            Bound::Included(dest) => (*dest, true),
+            Bound::Excluded(dest) => (*dest, false),
+            Bound::Unbounded => (self.root, true),
+        };
         let source = match range.start_bound() {
             Bound::Included(x) => *x,
-            Bound::Excluded(x) if *x == self.root => self.id.len(),
+            Bound::Excluded(x) if *x == self.root || *x == destination => self.id.len(),
             Bound::Excluded(x) => self.parent[*x],
             Bound::Unbounded => panic!("HLDecomposition::iter: source must not be unbounded"),
         };
@@ -45,11 +50,6 @@ impl HLDecomposition {
                 include_dest: false,
             };
         }
-        let (destination, included) = match range.end_bound() {
-            Bound::Included(dest) => (*dest, true),
-            Bound::Excluded(dest) => (*dest, false),
-            Bound::Unbounded => (self.root, true),
-        };
         HLIter {
             decomposition: self,
             current_vert: source,
@@ -203,6 +203,38 @@ mod test {
         assert_eq!(vertices((Bound::Excluded(0), Bound::Unbounded)), vec![1, 2]);
         assert_eq!(vertices((Bound::Excluded(0), Bound::Included(1))), vec![1]);
         assert_eq!(vertices((Bound::Excluded(0), Bound::Excluded(2))), vec![1]);
+    }
+
+    fn assert_iter_equal_endpoints(hld: &HLDecomposition, vertex: usize) {
+        use Bound::{Excluded, Included};
+
+        let mut iter = hld.iter((Included(vertex), Included(vertex)));
+        let part = iter.next().unwrap();
+        assert_eq!(hld.paths[part.id][part.pos_from..=part.pos_to], [vertex]);
+        assert!(iter.next().is_none());
+
+        for (start, end) in [
+            (Excluded(vertex), Included(vertex)),
+            (Excluded(vertex), Excluded(vertex)),
+            (Included(vertex), Excluded(vertex)),
+        ] {
+            assert!(
+                hld.iter((start, end)).next().is_none(),
+                "expected an empty interval for {start:?} and {end:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn iter_equal_endpoints_on_star() {
+        let graph = Graph::with_biedges(3, &[(0, 1), (0, 2)]);
+        assert_iter_equal_endpoints(&graph.hl_decomposition(), 1);
+    }
+
+    #[test]
+    fn iter_equal_endpoints_on_chain() {
+        let graph = Graph::with_biedges(3, &[(0, 1), (1, 2)]);
+        assert_iter_equal_endpoints(&graph.hl_decomposition_with_root(2), 0);
     }
 
     #[test]
