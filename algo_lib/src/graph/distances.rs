@@ -30,10 +30,20 @@ pub trait Distances<W: AdditionMonoid + Ord + Copy> {
         build_path_from_dist(source, destination, self.distances_from(source))
     }
 
+    /// Computes shortest distances from `source` using 0–1 BFS. Edge weights must be `0` or `1`.
+    ///
+    /// The layer counter advances after the last queued layer, so `W` must hold one more than
+    /// the largest distance ever queued, including tentative distances that later improve.
+    /// A type that can represent the graph's vertex count has enough range.
     fn zero_one_distances_from(&self, source: usize) -> Vec<Option<(W, usize, usize)>>
     where
         W: One;
 
+    /// Returns the shortest distance and a path from `source` to `destination` using 0–1 BFS,
+    /// or `None` if the destination is unreachable.
+    ///
+    /// This searches the entire graph reachable from `source` and has the same edge weight and
+    /// distance type requirements as [`Self::zero_one_distances_from`].
     fn zero_one_distance(
         &self,
         source: usize,
