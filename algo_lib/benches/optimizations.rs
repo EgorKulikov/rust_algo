@@ -1,12 +1,18 @@
 /// Regression benchmarks for hot-path code in algo_lib.
 ///
 /// Run with:  cargo bench -p algo_lib --bench optimizations
+/// IO only:   cargo bench -p algo_lib --bench optimizations -- --io-only
 use algo_lib::collections::dsu::DSU;
 use algo_lib::collections::fenwick::FenwickTree;
 use algo_lib::io::input::Input;
 use algo_lib::io::output::{Output, Writable};
 use std::hint::black_box;
-use std::time::Instant;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+#[path = "support/input.rs"]
+mod input_bench;
+use input_bench::{parse_strings, string_fixture, Source};
 
 fn bench<F: FnMut()>(label: &str, iters: u64, mut f: F) {
     for _ in 0..iters / 10 {
@@ -54,29 +60,69 @@ fn bench_int_output() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// 2. Integer Input via Readable trait
+// 2. Integer and string Input via Readable trait
 // ═══════════════════════════════════════════════════════════════════════════════
 
-fn bench_int_input() {
-    println!("=== 2. Integer Input (1M parses) ===");
-    let data: Vec<u8> = (0..1_000_000)
-        .flat_map(|i| {
-            let n = (i as u64).wrapping_mul(6364136223846793005) % 1_000_000_000;
-            let mut s = n.to_string().into_bytes();
-            s.push(b' ');
-            s
-        })
-        .collect();
+// Each iteration parses a fresh Input. Construction and destruction are untimed.
+fn bench_input_case(
+    label: &str,
+    iters: u64,
+    mut setup: impl FnMut() -> Input,
+    mut parse: impl FnMut(&mut Input),
+) {
+    for _ in 0..iters / 10 {
+        parse(&mut setup());
+    }
+    let mut elapsed = Duration::ZERO;
+    for _ in 0..iters {
+        let mut input = black_box(setup());
+        let start = Instant::now();
+        parse(&mut input);
+        elapsed += start.elapsed();
+    }
+    let per_iter = elapsed / iters as u32;
+    println!("  {label:44} {elapsed:>10.3?} total, {per_iter:>8.1?}/iter");
+}
 
-    bench("Readable::read for u64", 20, || {
-        let mut input = Input::slice(black_box(&data));
-        let mut sum = 0u64;
-        for _ in 0..1_000_000 {
-            let v: u64 = input.read();
-            sum = sum.wrapping_add(v);
-        }
-        black_box(sum);
-    });
+fn bench_input() {
+    println!("=== 2. Integer Input (1M parses) ===");
+    let values: Vec<u64> = (0..1_000_000)
+        .map(|i| (i as u64).wrapping_mul(6364136223846793005) % 1_000_000_000)
+        .collect();
+    let mut text = String::new();
+    for v in &values {
+        text += &v.to_string();
+        text.push(' ');
+    }
+    let data: Arc<[u8]> = text.into_bytes().into();
+    for source in Source::ALL {
+        source.verify("1e6_u64", &data, &values);
+        bench_input_case(
+            &format!("Readable::read for u64/{}", source.name()),
+            20,
+            || source.input(&data),
+            |input| {
+                let mut sum = 0u64;
+                for _ in 0..values.len() {
+                    let v: u64 = input.read();
+                    sum = sum.wrapping_add(v);
+                }
+                black_box(sum);
+            },
+        );
+    }
+
+    println!("=== 2. String Input (200K tokens) ===");
+    let (data, tokens) = string_fixture();
+    for source in Source::ALL {
+        source.verify("2e5_strings", &data, &tokens);
+        bench_input_case(
+            &format!("StrReader::read_str/{}", source.name()),
+            20,
+            || source.input(&data),
+            parse_strings,
+        );
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -201,12 +247,15 @@ fn main() {
     println!("algo_lib Regression Benchmarks");
     println!("==============================\n");
 
+    let io_only = std::env::args().skip(1).any(|arg| arg == "--io-only");
     bench_int_output();
-    bench_int_input();
+    bench_input();
     bench_output_buffer();
-    bench_mod_power();
-    bench_dsu();
-    bench_fenwick();
+    if !io_only {
+        bench_mod_power();
+        bench_dsu();
+        bench_fenwick();
+    }
 
     println!("\nDone.");
 }

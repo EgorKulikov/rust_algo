@@ -7,7 +7,6 @@
 use algo_lib::collections::int_set::IntSet;
 use algo_lib::collections::md_arr::arr2d::Arr2d;
 use algo_lib::collections::seg_tree::{LazyMonoid, LazySegTree, Monoid, SegTree};
-use algo_lib::io::input::Input;
 use algo_lib::io::output::Output;
 use algo_lib::numbers::mod_int::prime_fft::PrimeFFT;
 use algo_lib::numbers::mod_int::ModIntF as M;
@@ -19,6 +18,11 @@ use algo_lib::numbers::primes::sieve::primes;
 use criterion::{black_box, criterion_group, criterion_main, BatchSize, Criterion};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha20Rng;
+use std::sync::Arc;
+
+#[path = "support/input.rs"]
+mod input_bench;
+use input_bench::{parse_strings, string_fixture, Source};
 
 fn random_mods(rng: &mut ChaCha20Rng, n: usize) -> Vec<M> {
     (0..n).map(|_| M::new(rng.gen())).collect()
@@ -35,19 +39,34 @@ fn bench_io(c: &mut Criterion) {
         text += &v.to_string();
         text.push(if i % 8 == 7 { '\n' } else { ' ' });
     }
-    c.bench_function("io/parse_1e6_i64", |b| {
-        b.iter_batched(
-            || Input::slice(text.as_bytes()),
-            |mut input| {
-                let mut sum = 0i64;
-                for _ in 0..n {
-                    sum = sum.wrapping_add(input.read_long());
-                }
-                black_box(sum)
-            },
-            BatchSize::LargeInput,
-        );
-    });
+    let data: Arc<[u8]> = text.as_bytes().into();
+    for source in Source::ALL {
+        source.verify("1e6_i64", &data, &values);
+        c.bench_function(&format!("io/parse_1e6_i64/{}", source.name()), |b| {
+            b.iter_batched_ref(
+                || source.input(&data),
+                |input| {
+                    let mut sum = 0i64;
+                    for _ in 0..n {
+                        sum = sum.wrapping_add(input.read_long());
+                    }
+                    black_box(sum)
+                },
+                BatchSize::PerIteration,
+            );
+        });
+    }
+    let (data, tokens) = string_fixture();
+    for source in Source::ALL {
+        source.verify("2e5_strings", &data, &tokens);
+        c.bench_function(&format!("io/parse_2e5_strings/{}", source.name()), |b| {
+            b.iter_batched_ref(
+                || source.input(&data),
+                parse_strings,
+                BatchSize::PerIteration,
+            );
+        });
+    }
     c.bench_function("io/format_1e6_i64", |b| {
         let mut buf = Vec::with_capacity(text.len() + 64);
         b.iter(|| {
