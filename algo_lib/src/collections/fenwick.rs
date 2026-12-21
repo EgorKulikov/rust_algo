@@ -7,24 +7,6 @@ pub struct FenwickTree<T> {
     value: Vec<T>,
 }
 
-/// Walk each cell into its Fenwick parent (`p = i | (i+1)`), applying `op`.
-/// Used by both the bottom-up build (forward `+=`) and its inverse
-/// (right-to-left `-=`) — they're the same walk in opposite directions.
-fn parent_walk<T, F>(value: &mut [T], indices: impl Iterator<Item = usize>, mut op: F)
-where
-    T: Copy,
-    F: FnMut(&mut T, T),
-{
-    let n = value.len();
-    for i in indices {
-        let p = i | (i + 1);
-        if p < n {
-            let v = value[i];
-            op(&mut value[p], v);
-        }
-    }
-}
-
 impl<T: AdditionMonoidWithSub + Copy> FenwickTree<T> {
     pub fn new(size: usize) -> Self {
         Self {
@@ -68,12 +50,23 @@ impl<T: AdditionMonoidWithSub + Copy> FenwickTree<T> {
         }
     }
 
+    /// Lazily yields the point values in index order.
+    ///
+    /// Uses O(1) extra space and O(k) time for the first `k` values.
     pub fn iter(&self) -> impl Iterator<Item = T> + '_ {
-        // Inverse of `From<&[T]>`: same parent walk, reversed, subtracting.
-        let mut work = self.value.clone();
-        let n = work.len();
-        parent_walk(&mut work, (0..n).rev(), |x, v| *x -= v);
-        work.into_iter()
+        self.value
+            .iter()
+            .copied()
+            .enumerate()
+            .map(move |(i, mut value)| {
+                // The trailing ones give the child offsets in reverse build order.
+                let mut step = 1;
+                while i & step != 0 {
+                    value -= self.value[i - step];
+                    step <<= 1;
+                }
+                value
+            })
     }
 
     pub fn clear(&mut self) {
@@ -83,11 +76,48 @@ impl<T: AdditionMonoidWithSub + Copy> FenwickTree<T> {
 
 impl<T: AdditionMonoidWithSub + Copy> From<&[T]> for FenwickTree<T> {
     fn from(slice: &[T]) -> Self {
-        // O(n) bottom-up build: copy the input, then propagate each cell's
-        // value into its Fenwick parent. n-1 additions total.
+        // O(n) bottom-up build propagates each cell into its Fenwick parent.
         let mut value: Vec<T> = slice.to_vec();
-        let n = value.len();
-        parent_walk(&mut value, 0..n, |x, v| *x += v);
+        for i in 0..value.len() {
+            let parent = i | (i + 1);
+            if parent < value.len() {
+                let child = value[i];
+                value[parent] += child;
+            }
+        }
         Self { value }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FenwickTree;
+
+    #[test]
+    fn iter_empty() {
+        let tree = FenwickTree::<i32>::from(&[][..]);
+        assert_eq!(tree.iter().next(), None);
+    }
+
+    #[test]
+    fn iter_repeats_after_updates() {
+        let mut tree = FenwickTree::from(&[3, 0, -2, 7, 5, -4, 1][..]);
+        tree.add(0, -5);
+        tree.add(3, 2);
+        tree.add(6, 6);
+
+        let expected = [-2, 0, -2, 9, 5, -4, 7];
+        assert!(tree.iter().take(4).eq(expected[..4].iter().copied()));
+        assert_eq!(tree.get_to(4), expected[..4].iter().sum());
+        assert!(tree.iter().eq(expected));
+        assert!(tree.iter().eq(expected));
+    }
+
+    #[test]
+    fn iter_subtracts_children_in_reverse_build_order() {
+        // Subtracting the first two elements' sum before the third would overflow.
+        let values = [100i8, 0, -100, -100];
+        let tree = FenwickTree::from(&values[..]);
+        assert!(tree.iter().eq(values));
     }
 }
