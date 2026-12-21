@@ -23,6 +23,15 @@ impl<T: Eq + Hash> MultiHashSet<T> {
         self.size += 1;
     }
 
+    pub fn insert_few(&mut self, value: T, qty: usize) {
+        if qty == 0 {
+            return;
+        }
+        let size = self.size + qty;
+        *self.map.entry(value).or_insert(0) += qty;
+        self.size = size;
+    }
+
     pub fn remove(&mut self, value: &T) -> bool {
         if let Some(count) = self.map.get_mut(value) {
             *count -= 1;
@@ -235,7 +244,46 @@ impl<T: Ord> FromIterator<T> for MultiTreeSet<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::MultiTreeSet;
+    use super::{MultiHashSet, MultiTreeSet};
+
+    #[test]
+    fn hash_insert_few_with_zero_quantity_adds_nothing() {
+        let mut set = MultiHashSet::new();
+        set.insert_few(5, 0);
+        assert_eq!(set.len(), 0);
+        assert_eq!(set.num_distinct(), 0);
+        assert!(set.is_empty());
+        assert_eq!(set.get(&5), None);
+
+        set.insert(5);
+        set.insert_few(5, 0);
+        assert_eq!(set.len(), 1);
+        assert_eq!(set.num_distinct(), 1);
+        assert_eq!(set.get(&5), Some(&1));
+    }
+
+    #[test]
+    fn hash_insert_few_accumulates_multiplicity() {
+        let mut set = MultiHashSet::new();
+        set.insert_few(5, 2);
+        set.insert(5);
+        set.insert_few(5, 3);
+        set.insert(7);
+        assert_eq!(set.len(), 7);
+        assert_eq!(set.num_distinct(), 2);
+        assert!(!set.is_empty());
+        assert_eq!(set.get(&5), Some(&6));
+
+        assert!(set.remove(&5));
+        assert_eq!(set.len(), 6);
+        assert_eq!(set.get(&5), Some(&5));
+        assert!(set.remove_all(&5));
+        assert_eq!(set.len(), 1);
+        assert_eq!(set.num_distinct(), 1);
+        assert_eq!(set.get(&5), None);
+        assert!(set.remove(&7));
+        assert!(set.is_empty());
+    }
 
     #[test]
     fn insert_few_with_zero_quantity_adds_nothing() {
