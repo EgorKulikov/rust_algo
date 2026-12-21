@@ -6,7 +6,8 @@ pub fn cur_next(n: usize) -> impl Iterator<Item = (usize, usize)> {
 }
 
 pub fn prev_cur_next(n: usize) -> impl Iterator<Item = (usize, usize, usize)> {
-    zip!(once(n - 1).chain(0..n - 1), 0..n, (1..n).chain(once(0)))
+    let last = n.saturating_sub(1);
+    zip!(once(last).chain(0..last), 0..n, (1..n).chain(once(0)))
 }
 
 #[macro_export]
@@ -38,4 +39,27 @@ macro_rules! zip {
                 zip!(@closure a => (a) $( , $rest )*)
             )
     };
+}
+
+#[cfg(test)]
+mod test {
+    use super::prev_cur_next;
+
+    #[test]
+    fn prev_cur_next_empty() {
+        assert_eq!(prev_cur_next(0).next(), None);
+    }
+
+    #[test]
+    fn prev_cur_next_singleton() {
+        assert_eq!(prev_cur_next(1).collect::<Vec<_>>(), [(0, 0, 0)]);
+    }
+
+    #[test]
+    fn prev_cur_next_wraps() {
+        assert_eq!(
+            prev_cur_next(3).collect::<Vec<_>>(),
+            [(2, 0, 1), (0, 1, 2), (1, 2, 0)]
+        );
+    }
 }
