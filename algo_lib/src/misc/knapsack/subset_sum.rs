@@ -624,6 +624,21 @@ mod tests {
     }
 
     #[test]
+    fn linear_selector_respects_retained_sum_budget() {
+        use super::{binary_chunks, group_rows, linear_total};
+
+        let rows = (1..1_001).map(|w| (2 * w, 1));
+        let (groups, single_use) = group_rows(rows, 500_499);
+        let chunks = binary_chunks(&groups);
+        assert!(single_use);
+        assert_eq!(linear_total(&groups, &chunks, 500_499, single_use), None);
+        assert_eq!(
+            linear_total(&groups, &chunks, 500_500, single_use),
+            Some(1_001_000)
+        );
+    }
+
+    #[test]
     fn capped_dense_input_selects_linear() {
         use super::{solve, Trace};
 

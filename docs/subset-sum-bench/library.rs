@@ -10,13 +10,14 @@
 //! rustc "${flags[@]}" --extern "algo_lib=$out/libalgo_lib.rlib" \
 //!     docs/subset-sum-bench/library.rs -o "$out/library"
 //! taskset -c 0 "$out/library" 1000000 1000 10000 100000 250000 500000 1000000
+//! taskset -c 0 "$out/library" --weighted 128 256 4096 32768
 //! ```
 
 mod inputs;
 #[allow(dead_code)]
 mod methods;
 
-use algo_lib::misc::knapsack::{subset_sum, SubsetSum};
+use algo_lib::misc::knapsack::{subset_sum, Knapsack, SubsetSum};
 use algo_lib::misc::random::Random;
 use algo_lib::numbers::integer_sqrt::IntegerSqrt;
 use inputs::{distinct_weights, permutation_cycles, random_below, shuffle, weights_to_total, SEED};
@@ -184,10 +185,84 @@ fn benchmark(name: &str, weights: &[usize], total: usize, cap: usize) {
     println!();
 }
 
+fn benchmark_weighted(mut args: impl Iterator<Item = usize>) {
+    let row_count = args.next().unwrap_or(128);
+    let mut caps: Vec<_> = args.collect();
+    if caps.is_empty() {
+        caps = vec![256, 4096, 32768];
+    }
+
+    let mut rng = Random::new_with_seed(SEED ^ row_count as u64);
+    let rows: Vec<_> = (0..row_count)
+        .map(|_| {
+            (
+                random_below(&mut rng, 64) + 1,
+                random_below(&mut rng, 161) as i64 - 40,
+                random_below(&mut rng, 7) + 2,
+            )
+        })
+        .collect();
+
+    println!("cap,workload,rows,solve_ms,witness_ms");
+    for (workload, name) in ["once", "bounded", "unlimited", "mixed"]
+        .into_iter()
+        .enumerate()
+    {
+        let mut bag = Knapsack::new();
+        let mut limits = Vec::with_capacity(row_count);
+        for (index, &(weight, value, limit)) in rows.iter().enumerate() {
+            let mode = if workload == 3 { index % 3 } else { workload };
+            limits.push(match mode {
+                0 => {
+                    bag.add_once(weight, value);
+                    1
+                }
+                1 => {
+                    bag.add_bounded(weight, value, limit);
+                    limit
+                }
+                _ => {
+                    bag.add_unlimited(weight, value);
+                    usize::MAX
+                }
+            });
+        }
+
+        for &cap in &caps {
+            let table = bag.solve(cap);
+            let (best, counts) = bag.reconstruct_at_most(cap);
+            assert_eq!(counts.len(), row_count);
+            let mut weight = 0;
+            let mut value = 0;
+            for ((&(w, v, _), &limit), count) in rows.iter().zip(&limits).zip(counts) {
+                assert!(count <= limit);
+                weight += w * count;
+                value += v * count as i64;
+            }
+            assert_eq!(Some(best), table.iter().copied().flatten().max());
+            assert_eq!(
+                table.iter().position(|&value| value == Some(best)),
+                Some(weight)
+            );
+            assert_eq!(value, best);
+
+            let [solve, witness] = median_times([
+                &|n| time_batch(n, || black_box(&bag).solve(black_box(cap))),
+                &|n| time_batch(n, || black_box(&bag).reconstruct_at_most(black_box(cap))),
+            ]);
+            println!("{cap},{name},{row_count},{solve:.6},{witness:.6}");
+        }
+    }
+}
+
 fn main() {
-    let mut args = std::env::args()
-        .skip(1)
-        .map(|arg| arg.parse::<usize>().unwrap());
+    let mut args = std::env::args().skip(1).peekable();
+    let weighted = args.next_if(|arg| arg == "--weighted").is_some();
+    let mut args = args.map(|arg| arg.parse::<usize>().unwrap());
+    if weighted {
+        benchmark_weighted(args);
+        return;
+    }
     let total = args.next().unwrap_or(1_000_000);
     assert!(total >= 2);
     let mut caps: Vec<_> = args.collect();

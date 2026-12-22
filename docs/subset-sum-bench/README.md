@@ -2,6 +2,8 @@
 
 At a total weight of one million, **the linear algorithm wins on many distinct weights**. Small repeated weights and short lists of large weights favor grouped bitsets. The order of the input also affects the linear algorithm.
 
+For contest use, see [the library API and its measurements](#library-api). The results below compare the individual algorithms in isolation.
+
 ## Timings at S = 1,000,000
 
 Median milliseconds per call. The best time in each row is bold. Each method computes all reachable sums. The full and prefix bitsets group equal weights with a frequency table. The sorted bitset uses binary grouping without a frequency table.
@@ -92,7 +94,7 @@ These measurements use the same three runs of 12 trials as the main table, rever
 Given positive integer weights totaling S, build a table that answers which sums from 0 through S are reachable. The input is already in memory. All four routines return their native tables. The benchmark excludes input generation, parsing, output conversion and verification. It includes summing the weights, grouping where applicable, allocating and initializing storage, computing the table and dropping it.
 
 - **Linear** follows [Um_nik’s O(S) algorithm](https://codeforces.com/blog/entry/160077). It records the first input position that reaches each sum, using `u32::MAX` for unreachable sums. Two reusable vectors hold the sums reached for the first time on consecutive steps.
-- **Full bitset** follows [errorgorn’s Subset Sum Speedup 1](https://codeforces.com/blog/entry/98663). For each weight in ascending order, it keeps one copy if the count is odd or two if the positive count is even, carrying the remaining pairs to twice the weight. It calls [`BitSet::shift_left_or`](../../algo_lib/src/collections/bit_set.rs#L159) once per retained item.
+- **Full bitset** follows [errorgorn’s Subset Sum Speedup 1](https://codeforces.com/blog/entry/98663). For each weight in ascending order, it keeps one copy if the count is odd or two if the positive count is even, carrying the remaining pairs to twice the weight. It calls [`BitSet::shift_left_or`](../../algo_lib/src/collections/bit_set.rs#L166) once per retained item.
 - **Prefix bitset** uses the same grouping. Its packed 64-bit shift only visits the range that can contain sums of the weights processed so far.
 - **Sorted bitset** uses the other grouping from the same tutorial. It sorts a copy of the input, splits each run into powers of two plus a remainder and sorts the resulting weights before using the same prefix bitset. This avoids allocating a frequency table of size S + 1.
 
@@ -130,3 +132,66 @@ In `--cap C` mode, the CSV adds a `cap` column, reports reachable sums only thro
 Each CSV row gives the input total, workload, input length, number of shifts after the frequency table grouping, number of reachable sums (including zero), trial, and each method's batch size, elapsed nanoseconds and nanoseconds per call. The `grouped` columns refer to the full bitset and `bounded` to the prefix bitset. The `binary` columns refer to the sorted bitset. Inputs are deterministic. For each S the seed is `0x243f6a8885a308d3 ^ S`. Both modes start with that seed. The regular run generates weights before shuffling the permutation. The permutation-only run starts shuffling immediately.
 
 The tests compare against ordinary descending scalar DP for every ordered list of up to six weights in 1–5, 240 seeded random lists and selected word boundaries and carry chains. They also check the first step recorded for each sum. Before measuring any workload, the driver checks agreement at every sum from 0 to S. All tests passed with Rust 1.98.1 and 1.78.0. Two additional runs at S = 1,000,000 used Rust 1.78.0 with AVX2 and overflow checks, and Rust 1.98.1 with overflow checks disabled. Both agreed with the main run on which rows favored linear over the fastest bitset.
+
+## Library API
+
+[`algo_lib::misc::knapsack`](../../algo_lib/src/misc/knapsack/mod.rs) exposes builders for mixed limits and slice helpers for uniform limits. Each table includes every **exact** weight from 0 to C. A builder can also compute the best answer within C or reconstruct one selection. Its counts follow the input rows, including duplicates. A reconstruction call does its own solve.
+
+| Input | Reachable sums as `BitSet` | Maximum values as `Vec<Option<V>>` |
+|---|---|---|
+| One copy | `subset_sum(&[w], c)` | `knapsack(&[(w, v)], c)` |
+| At most k copies per row | `subset_sum_bounded(&[(w, k)], c)` | `knapsack_bounded(&[(w, v, k)], c)` |
+| Unlimited | `subset_sum_unlimited(&[w], c)` | `knapsack_unlimited(&[(w, v)], c)` |
+
+### Reachability
+
+[`SubsetSum`](../../algo_lib/src/misc/knapsack/subset_sum.rs) groups useful rows by weight and clips multiplicities to ⌊C/w⌋. It sorts sparse weights and uses a histogram when the largest useful weight is at most the number of useful rows. Identical single-use rows have a direct counting path. The default algorithm shifts packed words through the current prefix for each binary chunk.
+
+For single-use rows the solver estimates the number of destination words those shifts would visit. It switches to the linear algorithm when that estimate reaches 4(S′ + 1) and the retained total S′ is at most min(2C, 8,000,000). The second condition bounds the temporary timestamp and frontier storage. The full recurrence runs on sorted weights, then the solver packs the result through C. This crossover is a heuristic.
+
+These are median milliseconds per call at S = 1,000,000. The two baselines return their native tables. The builder and slice columns include producing the library’s packed result. The last column times `reconstruct_at_most(c)` from scratch with the same builder.
+
+| Input | C | Linear | Sorted bitset | Builder | Slice | Builder with counts |
+|---|---:|---:|---:|---:|---:|---:|
+| Distinct, ascending | 10,000 | 3.133 | 0.164 | 0.164 | 0.159 | 0.191 |
+| Distinct, ascending | 500,000 | 3.102 | 4.390 | 3.314 | 3.117 | 3.163 |
+| Distinct, ascending | 1,000,000 | 2.888 | 5.660 | 3.639 | 3.333 | 3.161 |
+| Distinct, shuffled | 1,000,000 | 4.698 | 5.571 | 3.232 | 3.313 | 3.327 |
+| Uniform 1–64 | 1,000,000 | 4.606 | 1.448 | 1.368 | 1.347 | 2.586 |
+| Uniform 1–1,000 | 1,000,000 | 3.750 | 5.828 | 3.503 | 3.369 | 3.456 |
+| All ones | 1,000,000 | 6.024 | 2.579 | 0.995 | 0.380 | 4.360 |
+| One random permutation | 1,000,000 | 1.864 | 0.0054 | 0.0057 | 0.0055 | 0.369 |
+
+At C = 10,000 the slice helper and the sorted bitset were within 6 µs on ascending distinct weights. At full capacity the slice helper beat that bitset by 1.70×. The native linear baseline was faster still on that input. Its timestamp vector needs no packing. For a short list of cycle lengths, allocating the first-discovery table for reconstruction costs substantially more than computing reachability alone.
+
+### Maximum value
+
+[`Knapsack<V>`](../../algo_lib/src/misc/knapsack/weighted.rs) uses a descending pass for single-use items, an ascending pass for unlimited items and monotone queues by weight residue for bounded items. Ordinary solves need O(C + 1) extra space. The solver recovers counts by splitting rows in half and recomputing the two tables at the requested weight. It releases both tables before descending into the two halves, keeping extra space at O(n + C + 1).
+
+Each cell gives **solve / reconstruct at most** in milliseconds for 128 rows. The driver uses the same weights (1–64) and signed values (−40 through 120) in each row of the table. Bounded limits range from 2 through 8. Mixed inputs cycle through single-use, bounded and unlimited. At C = 32,768 every available copy fits in both finite workloads.
+
+| Copy limits | C = 256 | C = 4,096 | C = 32,768 |
+|---|---:|---:|---:|
+| One | 0.040 / 0.154 | 0.726 / 1.988 | 5.039 / 6.424 |
+| Bounded | 0.096 / 0.297 | 2.019 / 6.195 | 8.673 / 17.123 |
+| Unlimited | 0.026 / 0.088 | 0.461 / 1.578 | 4.042 / 15.938 |
+| Mixed | 0.049 / 0.155 | 0.975 / 2.928 | 8.200 / 27.714 |
+
+### Reproduce the library measurements
+
+The [library driver](library.rs) uses the same CPU and Rust settings as above. Each table reports the median of three run medians with seven trials per run. Each trial rotates the first method. Builder construction and checks are outside the timed section. Before measuring, the driver checks reachability against both baselines and validates the reconstructed counts. For weighted inputs it checks the returned weight, value and limits against the exact table. The library tests separately compare small instances with exhaustive enumeration.
+
+Run from the repository root with an available logical CPU.
+
+```bash
+out=$(mktemp -d)
+flags=(--edition=2021 -C opt-level=3 -C overflow-checks=yes)
+rustc "${flags[@]}" --crate-name algo_lib --crate-type rlib \
+    algo_lib/src/lib.rs -o "$out/libalgo_lib.rlib"
+rustc "${flags[@]}" --extern "algo_lib=$out/libalgo_lib.rlib" \
+    docs/subset-sum-bench/library.rs -o "$out/library"
+for trial in 1 2 3; do
+    taskset -c 0 "$out/library" 1000000 10000 500000 1000000 > "$out/sums-$trial.csv"
+    taskset -c 0 "$out/library" --weighted 128 256 4096 32768 > "$out/values-$trial.csv"
+done
+```
