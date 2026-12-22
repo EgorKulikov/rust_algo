@@ -145,7 +145,7 @@ The tests compare against ordinary descending scalar DP for every ordered list o
 
 ### Reachability
 
-[`SubsetSum`](../../algo_lib/src/misc/knapsack/subset_sum.rs) groups useful rows by weight and clips multiplicities to ⌊C/w⌋. It sorts sparse weights and uses a histogram when the largest useful weight is at most the number of useful rows. Identical single-use rows have a direct counting path. The default algorithm shifts packed words through the current prefix for each binary chunk.
+[`SubsetSum`](../../algo_lib/src/misc/knapsack/reachability.rs) groups useful rows by weight and clips multiplicities to ⌊C/w⌋. It sorts sparse weights and uses a histogram when the largest useful weight is at most the number of useful rows. Identical single-use rows have a direct counting path. The default algorithm shifts packed words through the current prefix for each binary chunk.
 
 For single-use rows the solver estimates the number of destination words those shifts would visit. It switches to the linear algorithm when that estimate reaches 4(S′ + 1) and the retained total S′ is at most min(2C, 8,000,000). The second condition bounds the temporary timestamp and frontier storage. The full recurrence runs on sorted weights, then the solver packs the result through C. This crossover is a heuristic.
 
@@ -194,4 +194,36 @@ for trial in 1 2 3; do
     taskset -c 0 "$out/library" 1000000 10000 500000 1000000 > "$out/sums-$trial.csv"
     taskset -c 0 "$out/library" --weighted 128 256 4096 32768 > "$out/values-$trial.csv"
 done
+```
+
+### Smoke-check a contest submission
+
+Run from the repository root in Bash on an x86-64 machine with AVX2, with
+stable and 1.78.0 installed and the sibling
+`../rust-competitive-helper` dependencies cached in Cargo. The task runs the
+contest template's build script, which writes the minimized submission to the
+scratch workspace's `main/src/main.rs`. The sample comes from the knapsack
+module's doc example.
+
+```bash
+out=$(mktemp -d)
+work="$out/workspace"
+task="$work/tasks/knapsack_smoke"
+mkdir -p "$task/src" "$work/main/src"
+cp -R algo_lib "$work/"
+ln -s "$(realpath ../rust-competitive-helper)" "$out/rust-competitive-helper"
+cp templates/build.rs "$task/"
+sed 's/\$TASK/knapsack_smoke/g' templates/Cargo.toml > "$task/Cargo.toml"
+{
+    echo 'fn main() {'
+    awk '/^\/\/! ```$/ { example = !example; next } example { print substr($0, 5) }' \
+        algo_lib/src/misc/knapsack/mod.rs
+    echo '}'
+} > "$task/src/main.rs"
+(cd "$task" && CARGO_TARGET_DIR="$out/target" CHELPER_SUBMISSION= cargo +stable build --offline)
+flags=(--edition=2021 -C opt-level=3 -C overflow-checks=yes)
+rustc +stable "${flags[@]}" "$work/main/src/main.rs" -o "$out/stable"
+"$out/stable"
+rustc +1.78.0 "${flags[@]}" -C target-feature=+avx2 "$work/main/src/main.rs" -o "$out/msrv"
+"$out/msrv"
 ```

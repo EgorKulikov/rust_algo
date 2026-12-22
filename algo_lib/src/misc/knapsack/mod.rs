@@ -12,8 +12,13 @@
 //! assert!(subset_sum(&[2, 3, 4], 4)[4]);
 //! ```
 
-mod subset_sum;
+mod reachability;
 mod weighted;
 
-pub use subset_sum::{subset_sum, subset_sum_bounded, subset_sum_unlimited, SubsetSum};
-pub use weighted::{knapsack, knapsack_bounded, knapsack_unlimited, Knapsack};
+// The submission builder follows crate-qualified imports to load these modules.
+pub use crate::misc::knapsack::reachability::{
+    subset_sum, subset_sum_bounded, subset_sum_unlimited, SubsetSum,
+};
+pub use crate::misc::knapsack::weighted::{
+    knapsack, knapsack_bounded, knapsack_unlimited, Knapsack,
+};
