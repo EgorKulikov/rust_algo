@@ -5,6 +5,7 @@ pub mod dirs;
 pub mod expression_parser;
 pub mod extensions;
 pub mod hungarian_algorithm;
+pub mod knapsack;
 pub mod lazy_lock;
 pub mod maybe;
 pub mod memo;

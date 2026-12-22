@@ -24,6 +24,13 @@ impl BitSet {
         }
     }
 
+    pub(crate) fn from_words(len: usize, data: Vec<u64>) -> Self {
+        assert_eq!(data.len(), len.div_ceil(64));
+        let mut res = Self { data, len };
+        res.fix_last();
+        res
+    }
+
     pub fn from_slice(len: usize, set: &[usize]) -> Self {
         let mut res = Self::new(len);
         for &i in set {
