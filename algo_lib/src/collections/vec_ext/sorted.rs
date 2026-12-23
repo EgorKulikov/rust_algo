@@ -30,3 +30,13 @@ where
 {
     (0..n).collect::<Vec<_>>().sorted_by_key(|&i| f(i))
 }
+
+pub trait Order {
+    fn order(&self) -> Vec<usize>;
+}
+
+impl<T: Ord> Order for [T] {
+    fn order(&self) -> Vec<usize> {
+        order_by(self.len(), |i| &self[i])
+    }
+}

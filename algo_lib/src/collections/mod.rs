@@ -24,7 +24,6 @@ pub mod link_cut;
 pub mod md_arr;
 pub mod min_max;
 pub mod multi_set;
-pub mod order;
 pub mod payload;
 pub mod persistent_fenwick;
 pub mod rectangle_sum;

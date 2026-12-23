@@ -1,8 +1,8 @@
 //{"name":"Direct Connections","group":"HackerRank - Data Structures - Advanced","url":"https://www.hackerrank.com/challenges/direct-connections/problem?utm_campaign=challenge-recommendation&utm_medium=email&utm_source=24-hour-campaign","interactive":false,"timeLimit":4000,"tests":[{"input":"2\n3\n1 3 6\n10 20 30\n5\n5 55 555 55555 555555\n3333 333 333 33 35\n","output":"280\n463055586\n"}],"testType":"single","input":{"type":"stdin","fileName":null,"pattern":null},"output":{"type":"stdout","fileName":null,"pattern":null},"languages":{"java":{"taskClass":"DirectConnections"}}}
 
 use algo_lib::collections::fenwick::FenwickTree;
-use algo_lib::collections::order::Order;
 use algo_lib::collections::slice_ext::permutation::Permutation;
+use algo_lib::collections::vec_ext::sorted::Order;
 use algo_lib::io::input::Input;
 use algo_lib::io::output::Output;
 use algo_lib::misc::test_type::TaskType;
