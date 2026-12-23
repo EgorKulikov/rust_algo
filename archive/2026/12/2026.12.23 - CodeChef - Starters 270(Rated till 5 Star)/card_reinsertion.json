@@ -1,0 +1,26 @@
+{
+  "name": "Card Reinsertion",
+  "group": "CodeChef - Starters 270(Rated till 5 Star)",
+  "url": "https://www.codechef.com/START270A/problems/CARDREINS",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "5\n3 3\n3 4\n2 1\n4 1\n5 6\n",
+      "output": "2 3 1\n-1\n2 1\n2 1 3 4\n3 2 4 1 5\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-23"
+}

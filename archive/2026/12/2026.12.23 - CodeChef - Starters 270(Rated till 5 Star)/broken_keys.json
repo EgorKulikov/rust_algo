@@ -1,0 +1,26 @@
+{
+  "name": "Broken Keys",
+  "group": "CodeChef - Starters 270(Rated till 5 Star)",
+  "url": "https://www.codechef.com/START270A/problems/BROKENKEYS",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "2\n5\naabbb\n6\ncheeff\n",
+      "output": "acdefghijklmnopqrstuvwxyz\nabdefgijklmnopqrstuvwxyz\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-23"
+}

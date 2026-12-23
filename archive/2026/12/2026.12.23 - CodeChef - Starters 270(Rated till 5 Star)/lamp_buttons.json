@@ -1,0 +1,26 @@
+{
+  "name": "Lamp Buttons",
+  "group": "CodeChef - Starters 270(Rated till 5 Star)",
+  "url": "https://www.codechef.com/START270A/problems/LAMPBUTTONS",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "4\n2\n2 1\n3\n2 3 1\n4\n2 1 1 3\n4\n2 1 4 3\n",
+      "output": "998244352\n998244352\n4\n998244345\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-23"
+}

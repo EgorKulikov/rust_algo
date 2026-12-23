@@ -1,0 +1,26 @@
+{
+  "name": "Erase Blocks",
+  "group": "CodeChef - Starters 270(Rated till 5 Star)",
+  "url": "https://www.codechef.com/START270A/problems/ERASEBLOCKS",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "3\n4\n0110\n4\n0000\n6\n010101\n",
+      "output": "6\n10\n14\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-23"
+}
