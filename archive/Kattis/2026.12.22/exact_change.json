@@ -1,0 +1,36 @@
+{
+  "name": "Exact Change",
+  "group": "Kattis",
+  "url": "https://open.kattis.com/problems/exactchange",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "16\n",
+      "output": "1 0 1 0 0\n"
+    },
+    {
+      "name": "2",
+      "input": "44\n",
+      "output": "4 2 0 1 0\n"
+    },
+    {
+      "name": "3",
+      "input": "45\n",
+      "output": "0 0 1 1 0\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-22"
+}
