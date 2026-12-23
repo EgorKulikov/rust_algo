@@ -1,0 +1,31 @@
+{
+  "name": "Mari-Gold Sequence",
+  "group": "DOJ - DOJ Starter Contest 5",
+  "url": "https://doj.kr/en/problems/10437?contest=291c06fd-dc2c-483e-baef-5b5108d0df7c",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "12\n",
+      "output": "Yes\n9\n12 11 9 6 2 7 1 8 0\n"
+    },
+    {
+      "name": "2",
+      "input": "4\n",
+      "output": "No\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-17"
+}
