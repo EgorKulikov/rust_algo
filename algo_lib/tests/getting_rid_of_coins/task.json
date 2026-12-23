@@ -1,0 +1,36 @@
+{
+  "name": "Getting Rid of Coins",
+  "group": "Kattis",
+  "url": "https://open.kattis.com/problems/ridofcoins",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "13\n3 2 1 1\n",
+      "output": "5\n"
+    },
+    {
+      "name": "2",
+      "input": "13\n2 2 1 1\n",
+      "output": "Impossible\n"
+    },
+    {
+      "name": "3",
+      "input": "100000000\n15000000 3000000 3000000 3000000\n",
+      "output": "22600000\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-23"
+}

@@ -1,0 +1,31 @@
+{
+  "name": "Knapsack in a Globalized World",
+  "group": "Kattis",
+  "url": "https://open.kattis.com/problems/knapsack2",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "2 10000000000\n3 6\n",
+      "output": "impossible\n"
+    },
+    {
+      "name": "2",
+      "input": "2 10000000000\n4 6\n",
+      "output": "possible\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-23"
+}
