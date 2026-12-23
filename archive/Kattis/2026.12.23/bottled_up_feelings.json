@@ -1,0 +1,36 @@
+{
+  "name": "Bottled-Up Feelings",
+  "group": "Kattis",
+  "url": "https://open.kattis.com/problems/bottledup",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "1000 9 7\n",
+      "output": "108 4\n"
+    },
+    {
+      "name": "2",
+      "input": "1000 900 7\n",
+      "output": "Impossible\n"
+    },
+    {
+      "name": "3",
+      "input": "1000 10 7\n",
+      "output": "100 0\n"
+    }
+  ],
+  "testType": "single",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-23"
+}
