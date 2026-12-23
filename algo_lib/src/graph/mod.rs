@@ -1,7 +1,9 @@
 use crate::collections::dsu::DSU;
 use crate::graph::edges::bi_edge::BiEdge;
+use crate::graph::edges::bi_weighted_edge::BiWeightedEdge;
 use crate::graph::edges::edge::Edge;
 use crate::graph::edges::edge_trait::{BidirectionalEdgeTrait, EdgeTrait};
+use crate::graph::edges::weighted_edge::WeightedEdge;
 use std::cell::UnsafeCell;
 use std::marker::PhantomData;
 
@@ -980,6 +982,28 @@ with_edges_impl!(Edge, with_edges_with_payload, payload);
 with_edges_impl!(BiEdge, with_biedges);
 with_edges_impl!(BiEdge, with_biedges_with_payload, payload);
 
+impl<W: Copy> Graph<WeightedEdge<W, ()>> {
+    /// Builds a directed graph from `(from, to, weight)` triples.
+    pub fn with_weighted_edges(n: usize, edges: &[(usize, usize, W)]) -> Self {
+        let mut graph = Self::new_csr(n);
+        for &(from, to, weight) in edges {
+            graph.add_edge(WeightedEdge::new(from, to, weight));
+        }
+        graph
+    }
+}
+
+impl<W: Copy> Graph<BiWeightedEdge<W, ()>> {
+    /// Builds an undirected graph from `(from, to, weight)` triples.
+    pub fn with_bi_weighted_edges(n: usize, edges: &[(usize, usize, W)]) -> Self {
+        let mut graph = Self::new_csr(n);
+        for &(from, to, weight) in edges {
+            graph.add_edge(BiWeightedEdge::new(from, to, weight));
+        }
+        graph
+    }
+}
+
 impl Graph<BiEdge<()>> {
     pub fn with_parents(p: &[usize]) -> Self {
         let mut graph = Self::new_csr(p.len() + 1);
@@ -993,6 +1017,71 @@ impl Graph<BiEdge<()>> {
 pub struct CostAndFlow<C> {
     pub cost: C,
     pub flow: C,
+}
+
+#[cfg(test)]
+mod weighted_constructor_tests {
+    use crate::graph::distances::Distances;
+    use crate::graph::edges::edge_trait::EdgeTrait;
+    use crate::graph::edges::weighted_edge_trait::WeightedEdgeTrait;
+    use crate::graph::minimal_spanning_tree::MinimalSpanningTree;
+    use crate::graph::Graph;
+
+    #[test]
+    fn directed_weighted_edges() {
+        let edges = [(0, 2, 9u32), (1, 2, 2), (0, 1, 6), (0, 1, 3)];
+        let graph = Graph::with_weighted_edges(4, &edges);
+        assert_eq!(graph.vertex_count(), 4);
+        assert_eq!(graph.edge_count(), edges.len());
+        let actual: Vec<_> = graph
+            .edges()
+            .map(|(from, edge)| (from, edge.to(), edge.weight()))
+            .collect();
+        assert_eq!(actual, [(0, 2, 9), (0, 1, 6), (0, 1, 3), (1, 2, 2)]);
+        assert!(graph.adj(3).is_empty());
+        assert_eq!(graph.distance(0, 2).map(|(weight, _)| weight), Some(5));
+    }
+
+    #[test]
+    fn undirected_weighted_edges() {
+        let edges = [(2, 0, 9i64), (0, 1, 6), (1, 2, 2), (0, 1, 3), (2, 2, -1)];
+        let graph = Graph::with_bi_weighted_edges(3, &edges);
+        assert_eq!(graph.vertex_count(), 3);
+        assert_eq!(graph.edge_count(), edges.len());
+        let actual: Vec<_> = graph
+            .edges()
+            .map(|(from, edge)| (from, edge.to(), edge.weight()))
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                (0, 2, 9),
+                (0, 1, 6),
+                (0, 1, 3),
+                (1, 0, 6),
+                (1, 2, 2),
+                (1, 0, 3),
+                (2, 0, 9),
+                (2, 1, 2),
+                (2, 2, -1),
+                (2, 2, -1),
+            ]
+        );
+        assert_eq!(graph.minimal_spanning_tree_weight(), 5);
+    }
+
+    #[test]
+    fn empty_weighted_edges() {
+        let edges: [(usize, usize, &str); 0] = [];
+        let directed = Graph::with_weighted_edges(0, &edges);
+        assert_eq!(directed.vertex_count(), 0);
+        assert_eq!(directed.edge_count(), 0);
+
+        let undirected = Graph::with_bi_weighted_edges(2, &edges);
+        assert_eq!(undirected.vertex_count(), 2);
+        assert_eq!(undirected.edge_count(), 0);
+        assert_eq!(undirected.degrees(), [0, 0]);
+    }
 }
 
 #[cfg(test)]

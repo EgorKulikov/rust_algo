@@ -1,15 +1,14 @@
 use crate::graph::edges::edge_trait::EdgeTrait;
 use crate::graph::edges::weighted_edge_trait::WeightedEdgeTrait;
-use crate::numbers::num_traits::algebra::AdditionMonoidWithSub;
 
 #[derive(Clone)]
-pub struct WeightedEdge<W: AdditionMonoidWithSub + Copy, P> {
+pub struct WeightedEdge<W: Copy, P> {
     to: u32,
     weight: W,
     payload: P,
 }
 
-impl<W: AdditionMonoidWithSub + Copy> WeightedEdge<W, ()> {
+impl<W: Copy> WeightedEdge<W, ()> {
     pub fn new(from: usize, to: usize, w: W) -> (usize, Self) {
         (
             from,
@@ -22,7 +21,7 @@ impl<W: AdditionMonoidWithSub + Copy> WeightedEdge<W, ()> {
     }
 }
 
-impl<W: AdditionMonoidWithSub + Copy, P> WeightedEdge<W, P> {
+impl<W: Copy, P> WeightedEdge<W, P> {
     pub fn with_payload(from: usize, to: usize, w: W, payload: P) -> (usize, Self) {
         (from, Self::with_payload_impl(to, w, payload))
     }
@@ -36,7 +35,7 @@ impl<W: AdditionMonoidWithSub + Copy, P> WeightedEdge<W, P> {
     }
 }
 
-impl<W: AdditionMonoidWithSub + Copy, P: Clone> EdgeTrait for WeightedEdge<W, P> {
+impl<W: Copy, P: Clone> EdgeTrait for WeightedEdge<W, P> {
     type Payload = P;
     const REVERSABLE: bool = false;
 
@@ -61,7 +60,7 @@ impl<W: AdditionMonoidWithSub + Copy, P: Clone> EdgeTrait for WeightedEdge<W, P>
     }
 }
 
-impl<W: AdditionMonoidWithSub + Copy, P: Clone> WeightedEdgeTrait<W> for WeightedEdge<W, P> {
+impl<W: Copy, P: Clone> WeightedEdgeTrait<W> for WeightedEdge<W, P> {
     fn weight(&self) -> W {
         self.weight
     }
