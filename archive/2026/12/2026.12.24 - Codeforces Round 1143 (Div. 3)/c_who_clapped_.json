@@ -1,0 +1,26 @@
+{
+  "name": "C. Who Clapped?",
+  "group": "Codeforces - Codeforces Round 1143 (Div. 3)",
+  "url": "https://codeforces.com/contest/2305/problem/C",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "8\n1\n7\n4\n0 1 1 0\n5\n0 1 1 1 0\n7\n3 2 1 2 2 3 3\n2\n0 2\n5\n4 3 2 3 4\n4\n0 1 2 0\n2\n0 0\n",
+      "output": "1\n2\n3\n3\n-1\n1\n-1\n2\n"
+    }
+  ],
+  "testType": "multiNumber",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-24"
+}

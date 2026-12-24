@@ -1,0 +1,26 @@
+{
+  "name": "B. Stable Wall",
+  "group": "Codeforces - Codeforces Round 1143 (Div. 3)",
+  "url": "https://codeforces.com/contest/2305/problem/B",
+  "interactive": false,
+  "timeLimit": 1000,
+  "tests": [
+    {
+      "name": "1",
+      "input": "7\n4 4\n#..#\n####\n...#\n#..#\n2 2\n#.\n.#\n1 3\n...\n4 1\n#\n.\n#\n.\n3 3\n##.\n#..\n.##\n3 2\n#.\n##\n..\n2 3\n##.\n..#\n",
+      "output": "YES\nNO\nYES\nYES\nNO\nYES\nNO\n"
+    }
+  ],
+  "testType": "multiNumber",
+  "input": {
+    "type": "stdin",
+    "fileName": null,
+    "pattern": null
+  },
+  "output": {
+    "type": "stdout",
+    "fileName": null,
+    "pattern": null
+  },
+  "date": "2026-12-24"
+}
