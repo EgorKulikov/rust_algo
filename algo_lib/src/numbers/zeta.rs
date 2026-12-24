@@ -14,15 +14,41 @@ fn check_pow2(n: usize) {
     assert!(n.is_power_of_two(), "length must be a power of two");
 }
 
+fn add<T: AdditionMonoid>(mut value: T, other: T) -> T {
+    value += other;
+    value
+}
+
 /// `a[mask] = sum of a[sub] over sub ⊆ mask`
 pub fn subset_zeta<T: AdditionMonoid + Copy>(a: &mut [T]) {
+    subset_zeta_by(a, add);
+}
+
+/// Combines the original values at all submasks of each mask, including itself.
+///
+/// `op` must be associative and commutative. No identity value is needed.
+///
+/// # Panics
+///
+/// Panics if the length is not a power of two.
+///
+/// # Examples
+///
+/// ```
+/// use algo_lib::numbers::zeta::subset_zeta_by;
+///
+/// let mut values = [4, 1, 7, 3];
+/// subset_zeta_by(&mut values, i32::max);
+/// assert_eq!(values, [4, 4, 7, 7]);
+/// ```
+pub fn subset_zeta_by<T: Copy>(a: &mut [T], op: impl Fn(T, T) -> T) {
     check_pow2(a.len());
     let mut bit = 1;
     while bit < a.len() {
         for mask in 0..a.len() {
             if mask & bit != 0 {
                 let low = a[mask ^ bit];
-                a[mask] += low;
+                a[mask] = op(a[mask], low);
             }
         }
         bit <<= 1;
@@ -46,13 +72,24 @@ pub fn subset_mobius<T: AdditionMonoidWithSub + Copy>(a: &mut [T]) {
 
 /// `a[mask] = sum of a[sup] over sup ⊇ mask`
 pub fn superset_zeta<T: AdditionMonoid + Copy>(a: &mut [T]) {
+    superset_zeta_by(a, add);
+}
+
+/// Combines the original values at all supermasks of each mask, including itself.
+///
+/// `op` must be associative and commutative. No identity value is needed.
+///
+/// # Panics
+///
+/// Panics if the length is not a power of two.
+pub fn superset_zeta_by<T: Copy>(a: &mut [T], op: impl Fn(T, T) -> T) {
     check_pow2(a.len());
     let mut bit = 1;
     while bit < a.len() {
         for mask in 0..a.len() {
             if mask & bit == 0 {
                 let high = a[mask | bit];
-                a[mask] += high;
+                a[mask] = op(a[mask], high);
             }
         }
         bit <<= 1;
@@ -119,11 +156,19 @@ pub fn xor_convolution<T: SemiRingWithSub + DivAssign + From<usize> + Copy>(
 
 /// `a[n] = sum of a[d] over d | n`, for indices `1..a.len()`.
 pub fn divisor_zeta<T: AdditionMonoid + Copy>(a: &mut [T]) {
+    divisor_zeta_by(a, add);
+}
+
+/// Combines the original values at all positive divisors of each positive index.
+/// Index zero is left untouched.
+///
+/// `op` must be associative and commutative. No identity value is needed.
+pub fn divisor_zeta_by<T: Copy>(a: &mut [T], op: impl Fn(T, T) -> T) {
     let n = a.len();
     for p in primes(n) {
         for k in 1..=(n - 1) / p {
             let low = a[k];
-            a[k * p] += low;
+            a[k * p] = op(a[k * p], low);
         }
     }
 }
@@ -141,11 +186,19 @@ pub fn divisor_mobius<T: AdditionMonoidWithSub + Copy>(a: &mut [T]) {
 
 /// `a[n] = sum of a[m] over multiples m of n`, for indices `1..a.len()`.
 pub fn multiple_zeta<T: AdditionMonoid + Copy>(a: &mut [T]) {
+    multiple_zeta_by(a, add);
+}
+
+/// Combines the original values at all positive multiples of each positive index
+/// within the slice. Index zero is left untouched.
+///
+/// `op` must be associative and commutative. No identity value is needed.
+pub fn multiple_zeta_by<T: Copy>(a: &mut [T], op: impl Fn(T, T) -> T) {
     let n = a.len();
     for p in primes(n) {
         for k in (1..=(n - 1) / p).rev() {
             let high = a[k * p];
-            a[k] += high;
+            a[k] = op(a[k], high);
         }
     }
 }
@@ -272,6 +325,70 @@ mod tests {
 
     fn random_vec(rng: &mut Random, len: usize) -> Vec<M> {
         (0..len).map(|_| M::new(rng.gen_u128() as u32)).collect()
+    }
+
+    #[test]
+    fn custom_subset_lattice() {
+        let a = [4i32, 8, 2, 16, 5, 9, 13, 7];
+        for size in [1, 2, 4, 8] {
+            let bounds: Vec<_> = a[..size].iter().map(|&x| (x, x)).collect();
+            let combine = |(low_a, high_a): (i32, i32), (low_b, high_b)| {
+                (low_a.min(low_b), high_a.max(high_b))
+            };
+            let mut subsets = bounds.clone();
+            subset_zeta_by(&mut subsets, combine);
+            let mut supersets = a[..size].to_vec();
+            superset_zeta_by(&mut supersets, |x, y| x ^ y);
+            for mask in 0..size {
+                let expected = (0..size)
+                    .filter(|sub| sub & mask == *sub)
+                    .map(|sub| bounds[sub])
+                    .reduce(combine)
+                    .unwrap();
+                assert_eq!(subsets[mask], expected);
+                let expected = (0..size)
+                    .filter(|sup| sup & mask == mask)
+                    .fold(0, |acc, sup| acc ^ a[sup]);
+                assert_eq!(supersets[mask], expected);
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "length must be a power of two")]
+    fn subset_zeta_by_rejects_empty_slice() {
+        subset_zeta_by(&mut [], i32::max);
+    }
+
+    #[test]
+    #[should_panic(expected = "length must be a power of two")]
+    fn superset_zeta_by_rejects_non_power_of_two_length() {
+        superset_zeta_by(&mut [0; 3], i32::min);
+    }
+
+    #[test]
+    fn custom_divisibility_lattice() {
+        for len in [0usize, 1, 2, 10, 37] {
+            let a: Vec<_> = (0..len)
+                .map(|i| if i == 0 { 1 } else { 6 * (1 + i * 7 % 13) })
+                .collect();
+            let mut divisors = a.clone();
+            divisor_zeta_by(&mut divisors, gcd);
+            let mut multiples = a.clone();
+            multiple_zeta_by(&mut multiples, usize::min);
+            assert_eq!(divisors.first(), a.first());
+            assert_eq!(multiples.first(), a.first());
+            for n in 1..len {
+                let expected = (1..=n)
+                    .filter(|d| n % d == 0)
+                    .map(|d| a[d])
+                    .reduce(gcd)
+                    .unwrap();
+                assert_eq!(divisors[n], expected);
+                let expected = (n..len).step_by(n).map(|m| a[m]).min().unwrap();
+                assert_eq!(multiples[n], expected);
+            }
+        }
     }
 
     #[test]
